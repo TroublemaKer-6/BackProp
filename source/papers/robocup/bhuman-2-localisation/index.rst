@@ -677,11 +677,6 @@ survives with a chance of one half. A copy gets a new identity number, but
 the same mean and covariance. The noise of Step 1 then moves the copies
 apart.
 
-Resampling does not run in every frame. It runs only if some validity
-changed in this frame, not in a penalty shoot-out, and not in the first
-4 seconds after a penalty. The last rule lets both touchline hypotheses
-live until the camera has seen enough.
-
 **The code.**
 
 .. code-block:: cpp
@@ -719,6 +714,11 @@ live until the camera has seen enough.
 - ``while(currentSum > nextPos ...)``: as long as the next pointer is inside box ``i``, copy sample ``i`` to the new slot ``j`` and move the pointer on by the average weight. A wide box is hit more than once. A narrow box may not be hit at all; then the ``while`` body does not run and the sample is gone.
 - ``replicationCount`` is 0 for the first copy, which keeps the identity number. Each further copy gets a new one.
 - After this loop the code fills slots that are still empty, which can happen through rounding.
+
+Resampling does not run in every frame. It runs only if some validity
+changed in this frame, not in a penalty shoot-out, and not in the first
+4 seconds after a penalty. The last rule lets both touchline hypotheses
+live until the camera has seen enough.
 
 .. figure:: figures/convergence.png
    :name: bhloc-fig-converge

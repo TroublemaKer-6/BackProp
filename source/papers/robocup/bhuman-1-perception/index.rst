@@ -35,8 +35,8 @@ mostly debug drawings. The caption gives the file and the first line.
 In short
 --------
 
-The robot has one camera and looks at the field from about one metre above
-the ground. Most of the image is green carpet. The things that matter are
+The software uses one camera image and looks at the field from about one
+metre above the ground. Most of the image is green carpet. The things that matter are
 white and thin. So B-Human does not look at every pixel. It lays a grid of
 *scan lines* over the image, cuts each scan line into pieces of one colour,
 and keeps the white pieces that have green on both sides. The middle of
@@ -71,16 +71,31 @@ The robot and its camera
 ------------------------
 
 The release is for two humanoid robots of the company Booster, the K1 and
-the T1. Earlier releases were for the NAO robot, which has two cameras and
-much less computing power; many things on this page are simpler or use
-larger networks than in the NAO releases.
+the T1. Earlier releases were for the NAO robot, which has much less
+computing power; many things on this page are simpler or use larger
+networks than in the NAO releases. The NAO has an upper and a lower camera
+that look at different areas, and B-Human used both. On the Booster robots
+the code uses one image stream.
 
 - **T1:** 640 × 480 pixels, 60 images per second. The configured opening
   angle is 79.2° × 63.6°, which gives a focal length of about 387 pixels
-  [#f]_.
+  [#f]_. The camera is a RealSense depth camera, but only its colour image
+  is used. ``RealSenseProvider.cpp`` also starts the depth stream; the
+  comment in the code says that this is only to stop the camera from
+  restarting.
 - **K1:** 544 × 448 pixels, 60 images per second. The intrinsics in the
   configuration are replaced at run time by values from the camera
-  service, so I cannot give the real focal length.
+  service, so I cannot give the real focal length. The K1 has two cameras,
+  a left and a right one, and the camera service sends both images.
+  B-Human takes only the left one (``channel = 0`` in
+  ``x5CameraProvider.cfg``) and drops the other.
+
+**Why is the second camera of the K1 not used?** The method on this page
+does not need it. Two cameras give depth by comparing the two images. Here
+the distance comes from one image and the known pose of the camera
+(Step 2), because everything of interest lies on the ground or at a known
+height above it. No code in
+the release compares the left and the right image.
 
 The software runs in threads. ``Color`` does everything on this page, once
 for each camera image. ``Cognition`` does the modelling, for example the

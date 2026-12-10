@@ -462,7 +462,7 @@ starts again from random angles between −0.5° and 0.5°.
 **The code of the stopping rule.**
 
 .. code-block:: cpp
-   :caption: AutomaticCameraCalibrator.cpp, optimize (line 250)
+   :caption: AutomaticCameraCalibrator.cpp, optimize (line 243)
 
    const float delta = optimizer->iterate(optimizationParameters, Parameters::Constant(0.0001f));
    if(!std::isfinite(delta))
