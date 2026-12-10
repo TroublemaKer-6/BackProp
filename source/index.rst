@@ -1,4 +1,4 @@
-Paper Notes
+BackProp
 ===========
 
 Walkthroughs of papers I have read. Each paper has one page: a walkthrough

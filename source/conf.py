@@ -1,6 +1,6 @@
-project = "Paper Notes"
+project = "BackProp"
 author = ""
-copyright = "paper notes; each paper belongs to its authors"
+copyright = "BackProp; each paper belongs to its authors"
 
 extensions = [
     "sphinx.ext.mathjax",
@@ -17,8 +17,11 @@ math_eqref_format = "Eq. {number}"
 nitpicky = True
 
 html_theme = "furo"
-html_title = "Paper Notes"
+html_title = "BackProp"
 html_static_path = ["_static"]
 
 html_css_files = ["custom.css"]
 html_js_files = ["nav-toggle.js", "footnote-preview.js"]
+
+html_logo = "_static/logo.png"
+html_theme_options = {"sidebar_hide_name": True}

@@ -1,4 +1,4 @@
-# Paper Notes
+# BackProp
 
 Sphinx site of paper walkthroughs. reStructuredText, Furo theme, uv, GitHub Pages.
 

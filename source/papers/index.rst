@@ -1,5 +1,5 @@
-Papers by topic
-===============
+Topics
+======
 
 .. toctree::
    :maxdepth: 2
