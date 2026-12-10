@@ -1,0 +1,7 @@
+build/
+.venv/
+__pycache__/
+.DS_Store
+# Paper PDFs stay local: most are not licensed for redistribution.
+*.pdf
+agents/TEMP/
