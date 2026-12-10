@@ -17,7 +17,7 @@ math_eqref_format = "Eq. {number}"
 nitpicky = True
 
 html_theme = "furo"
-html_title = "BackProp"
+html_title = "BackProp – Step-by-Step Notes on Whatever I'm Learning"
 html_static_path = ["_static"]
 
 html_css_files = ["custom.css"]
