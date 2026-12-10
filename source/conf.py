@@ -25,3 +25,11 @@ html_js_files = ["nav-toggle.js", "footnote-preview.js"]
 
 html_logo = "_static/logo.png"
 html_theme_options = {"sidebar_hide_name": True}
+
+# Display formulas wider than the text column are broken into several lines
+# (MathJax 4), so they stay readable on a phone.
+mathjax4_config = {"output": {"displayOverflow": "linebreak"}}
+
+# No "View this page" button, and no copy of the .rst sources in the site.
+html_show_sourcelink = False
+html_copy_source = False

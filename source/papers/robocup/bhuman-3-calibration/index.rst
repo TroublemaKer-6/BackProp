@@ -1,29 +1,39 @@
 B-Human 3: camera calibration
 =============================
 
-This page explains how B-Human finds the small angle errors between the
-camera and the body of a robot. It is the third of three pages. The first
-is about :doc:`perception <../bhuman-1-perception/index>` and the second
-about :doc:`self-localisation <../bhuman-2-localisation/index>`. Both of
-them depend on the result of this page.
+.. container:: credit
 
-**What did I read?** The source code of the B-Human code release 2026
-(`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
-``coderelease2026``) and the page *Calibration* of the team's documentation
-(`docs.b-human.de <https://docs.b-human.de/coderelease2026/calibration/>`__).
-The release is for the Booster K1 and T1 robots. Each step names the file
-that it comes from. All figures are my own drawings. I computed them with a
-small Python port of the steps
-(:download:`bhuman_toy.py <../bhuman_toy.py>`), not with the B-Human code.
-The camera in the port is an ideal pinhole camera with dimensions that I
-chose, so the numbers in the figures are examples and not measurements of a
-real robot.
+   Thanks to B-Human for the code [#bhcode]_ and docs [#bhdocs]_.
 
-**What are the code blocks?** Each step shows the piece of the B-Human
-source that does the work, and then reads it part by part. The excerpts are
-copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
-repository). Lines that I left out are marked with ``// ...``. The caption
-gives the file and the first line.
+   This page explains how B-Human finds the small angle errors between the
+   camera and the body of a robot. It is the third of three pages. The first
+   is about :doc:`perception <../bhuman-1-perception/index>` and the second
+   about :doc:`self-localisation <../bhuman-2-localisation/index>`. Both of
+   them depend on the result of this page.
+
+   **What did I read?** The source code of the B-Human code release 2026
+   (`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
+   ``coderelease2026``) and the page *Calibration* of the team's documentation
+   (`docs.b-human.de <https://docs.b-human.de/coderelease2026/calibration/>`__).
+   The release is for the Booster K1 and T1 robots. Each step names the file
+   that it comes from. All figures are my own drawings. I computed them with a
+   small Python port of the steps
+   (:download:`bhuman_toy.py <../bhuman_toy.py>`), not with the B-Human code.
+   The camera in the port is an ideal pinhole camera with dimensions that I
+   chose, so the numbers in the figures are examples and not measurements of a
+   real robot.
+
+   **What are the code blocks?** Each step shows the piece of the B-Human
+   source that does the work, and then reads it part by part. The excerpts are
+   copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
+   repository). Lines that I left out are marked with ``// ...``. The caption
+   gives the file and the first line.
+
+   .. [#bhcode] B-Human code release 2026, tag ``coderelease2026``:
+      https://github.com/bhuman/BHumanCodeRelease
+
+   .. [#bhdocs] B-Human documentation of the code release 2026:
+      https://docs.b-human.de/coderelease2026/
 
 In short
 --------

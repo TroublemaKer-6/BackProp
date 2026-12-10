@@ -1,28 +1,38 @@
 B-Human 2: self-localisation
 ============================
 
-This page explains how a B-Human robot finds its pose on the field from the
-things that the :doc:`perception page <../bhuman-1-perception/index>`
-detects. It is the second of three pages. The third is about
-:doc:`camera calibration <../bhuman-3-calibration/index>`.
+.. container:: credit
 
-**What did I read?** The source code of the B-Human code release 2026
-(`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
-``coderelease2026``) and the page *Self-Localization* of the team's
-documentation (`docs.b-human.de
-<https://docs.b-human.de/coderelease2026/modeling/self-localization/>`__).
-The release is for the Booster K1 and T1 robots. Each step names the file
-that it comes from. All numbers are from the code or from the configuration
-files in ``Config/Scenarios/Default``. All figures are my own drawings. I
-computed them with a small Python port of the steps
-(:download:`bhuman_toy.py <../bhuman_toy.py>`), not with the B-Human code,
-and the port uses line measurements only.
+   Thanks to B-Human for the code [#bhcode]_ and docs [#bhdocs]_.
 
-**What are the code blocks?** Each step shows the piece of the B-Human
-source that does the work, and then reads it part by part. The excerpts are
-copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
-repository). Lines that I left out are marked with ``// ...``. The caption
-gives the file and the first line.
+   This page explains how a B-Human robot finds its pose on the field from the
+   things that the :doc:`perception page <../bhuman-1-perception/index>`
+   detects. It is the second of three pages. The third is about
+   :doc:`camera calibration <../bhuman-3-calibration/index>`.
+
+   **What did I read?** The source code of the B-Human code release 2026
+   (`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
+   ``coderelease2026``) and the page *Self-Localization* of the team's
+   documentation (`docs.b-human.de
+   <https://docs.b-human.de/coderelease2026/modeling/self-localization/>`__).
+   The release is for the Booster K1 and T1 robots. Each step names the file
+   that it comes from. All numbers are from the code or from the configuration
+   files in ``Config/Scenarios/Default``. All figures are my own drawings. I
+   computed them with a small Python port of the steps
+   (:download:`bhuman_toy.py <../bhuman_toy.py>`), not with the B-Human code,
+   and the port uses line measurements only.
+
+   **What are the code blocks?** Each step shows the piece of the B-Human
+   source that does the work, and then reads it part by part. The excerpts are
+   copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
+   repository). Lines that I left out are marked with ``// ...``. The caption
+   gives the file and the first line.
+
+   .. [#bhcode] B-Human code release 2026, tag ``coderelease2026``:
+      https://github.com/bhuman/BHumanCodeRelease
+
+   .. [#bhdocs] B-Human documentation of the code release 2026:
+      https://docs.b-human.de/coderelease2026/
 
 In short
 --------

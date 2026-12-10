@@ -1,36 +1,46 @@
 B-Human 1: perception
 =====================
 
-This page explains how a B-Human robot turns one camera image into a short
-list of things on the field: lines, the centre circle, line crossings, the
-penalty mark, the ball and other robots. It is the first of three pages.
-The second explains how these things give the robot's pose
-(:doc:`self-localisation <../bhuman-2-localisation/index>`), and the third
-how the camera is calibrated
-(:doc:`camera calibration <../bhuman-3-calibration/index>`).
+.. container:: credit
 
-**What did I read?** The source code of the B-Human code release 2026
-(`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
-``coderelease2026``) and the perception pages of the team's documentation
-(`docs.b-human.de <https://docs.b-human.de/coderelease2026/>`__). Each step
-names the file that it comes from. All numbers are from the code or from
-the configuration files. Where the documentation and the code do not agree,
-I describe the code and say so; there is a list near the end of the page.
+   Thanks to B-Human for the code [#bhcode]_ and docs [#bhdocs]_.
 
-**What are the figures?** All figures are my own drawings. They are
-computed by a small Python port (:download:`bhuman_toy.py <../bhuman_toy.py>`)
-on images that a toy camera renders: an ideal pinhole camera over a flat
-field with mown stripes, uneven light and a little noise. The port follows
-the order of the B-Human modules, but each part is much shorter than the
-module that it stands for, and it contains no neural network. Each step
-says what the toy leaves out. So the figures show how the method works.
-They do not show how well it works on a real robot.
+   This page explains how a B-Human robot turns one camera image into a short
+   list of things on the field: lines, the centre circle, line crossings, the
+   penalty mark, the ball and other robots. It is the first of three pages.
+   The second explains how these things give the robot's pose
+   (:doc:`self-localisation <../bhuman-2-localisation/index>`), and the third
+   how the camera is calibrated
+   (:doc:`camera calibration <../bhuman-3-calibration/index>`).
 
-**What are the code blocks?** Each step shows the piece of the B-Human
-source that does the work, and then reads it part by part. The excerpts are
-copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
-repository). Lines that I left out are marked with ``// ...``; these are
-mostly debug drawings. The caption gives the file and the first line.
+   **What did I read?** The source code of the B-Human code release 2026
+   (`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
+   ``coderelease2026``) and the perception pages of the team's documentation
+   (`docs.b-human.de <https://docs.b-human.de/coderelease2026/>`__). Each step
+   names the file that it comes from. All numbers are from the code or from
+   the configuration files. Where the documentation and the code do not agree,
+   I describe the code and say so; there is a list near the end of the page.
+
+   **What are the figures?** All figures are my own drawings. They are
+   computed by a small Python port (:download:`bhuman_toy.py <../bhuman_toy.py>`)
+   on images that a toy camera renders: an ideal pinhole camera over a flat
+   field with mown stripes, uneven light and a little noise. The port follows
+   the order of the B-Human modules, but each part is much shorter than the
+   module that it stands for, and it contains no neural network. Each step
+   says what the toy leaves out. So the figures show how the method works.
+   They do not show how well it works on a real robot.
+
+   **What are the code blocks?** Each step shows the piece of the B-Human
+   source that does the work, and then reads it part by part. The excerpts are
+   copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
+   repository). Lines that I left out are marked with ``// ...``; these are
+   mostly debug drawings. The caption gives the file and the first line.
+
+   .. [#bhcode] B-Human code release 2026, tag ``coderelease2026``:
+      https://github.com/bhuman/BHumanCodeRelease
+
+   .. [#bhdocs] B-Human documentation of the code release 2026:
+      https://docs.b-human.de/coderelease2026/
 
 In short
 --------
@@ -205,13 +215,99 @@ Step 2: from a pixel to a point on the ground
 This step is used by almost every later step, so it comes early.
 
 **The camera matrix.** The robot knows the pose of its camera relative to
-the ground point between its feet. It gets it from a chain: the *torso
-matrix* (the pose of the torso, from the orientation that the inertial
-sensor measures and from the leg joints), then the neck, the two head
-joints and the fixed offset of the camera in the head. The
-:doc:`calibration page <../bhuman-3-calibration/index>` writes the chain
-out and explains the small corrections in it. The result is a rotation
-:math:`R` and a position :math:`t` of the camera [#cm]_.
+the ground point between its feet. The pose is a chain of four links:
+
+.. math::
+   :label: bhper-chain
+
+   T_\text{camera} =
+   \underbrace{T_\text{torso}}_{\text{ground to torso}}
+   \cdot\, t_\text{neck}
+   \cdot \underbrace{R_z(\text{yaw})\, R_y(\text{pitch})}_{\text{head joints}}
+   \cdot\, t_\text{cam} .
+
+The rotation part of the product is :math:`R` and the translation part is
+:math:`t` [#cm]_. A point :math:`q` in camera coordinates is the point
+:math:`R\,q + t` in robot coordinates. The chain also has five small
+correction angles, which are left out here; the
+:doc:`calibration page <../bhuman-3-calibration/index>` explains them and
+shows the code of the product.
+
+.. figure:: figures/camera_chain.png
+   :name: bhper-fig-chain
+   :alt: Three drawings of a pale grey stick robot. Left, from the side: the robot stands on grass, leans forward a little and looks down. A small pair of axes sits on the ground at its foot, named ground. A blue arrow named T torso goes from there up to a point at the hip, named torso, which has a pair of axes that lean with the body. A small blue arc named IMU marks the lean between a vertical dashed line and the body. A green arrow named t neck goes along the body from the hip to a point named neck. An orange arc named pitch marks the angle between the line of the body and the head. A short pink arrow named t cam goes from the neck to a yellow point named camera, whose pair of axes is turned down further and is named R. A yellow viewing ray leaves the camera along its forward axis towards the ground. A dashed curved arrow named t goes directly from the ground point to the camera. Top right, from above: the shoulders as an ellipse and the head as a lighter ellipse turned to the left. An orange arc named yaw marks the angle between the forward direction of the body and that of the head. A short pink arrow goes from the neck point to the camera, and a yellow arrow shows the viewing direction. Bottom right, from the side: the legs during a step, one foot on the grass and the other lifted. A long blue double arrow shows the height of the hip above the foot on the ground, and a shorter grey double arrow the height above the lifted foot. A blue arrow named T torso goes to the hip from a pair of axes on the grass, at the middle between the two feet.
+   :width: 100%
+
+   The chain of :eq:`bhper-chain`. Left: the four links, with the lengths
+   of the T1 and with angles chosen for the drawing. The dashed arrow and
+   the axes at the camera are the result, :math:`t` and :math:`R`. Top
+   right: the head yaw turns the camera about the neck. Bottom right:
+   where the first link comes from.
+
+**From the ground to the torso.** The first link is the *torso matrix*.
+It needs no camera: the tilt comes from the inertial sensor and the
+height from the legs.
+
+.. code-block:: cpp
+   :caption: Src/Modules/Sensing/TorsoMatrixProvider/TorsoMatrixProvider.cpp, line 12
+
+   void TorsoMatrixProvider::update(TorsoMatrix& torsoMatrix)
+   {
+     const Vector3f axis(theInertialData.angle.x(), theInertialData.angle.y(), 0.0f);
+     const RotationMatrix torsoRotation = Rotation::AngleAxis::unpack(axis);
+
+     // calculate "center of hip" position from left foot
+     const Vector3f fromLeftFoot = -torsoRotation * theRobotModel.soleLeft.translation;
+
+     // calculate "center of hip" position from right foot
+     const Vector3f fromRightFoot = -torsoRotation * theRobotModel.soleRight.translation;
+
+     // and construct the matrix
+     torsoMatrix.translation << 0.5f * (fromLeftFoot.head<2>() + fromRightFoot.head<2>()), std::max(fromLeftFoot.z(), fromRightFoot.z());
+     torsoMatrix.rotation = torsoRotation;
+
+     // valid?
+     torsoMatrix.isValid = true;
+   }
+
+- ``angle.x()`` and ``angle.y()`` are the roll and the tilt of the torso from the inertial sensor. The third number is 0, so the rotation has no turn about the vertical axis. "Forward" on the ground is therefore always the direction in which the torso looks.
+- ``soleLeft`` is the pose of the left sole relative to the torso. It is computed from the measured leg joint angles and the lengths of the leg parts. ``-torsoRotation * ...translation`` turns this around: it is the place of the torso as seen from that sole, with level axes.
+- The height is the larger of the two values. The foot that gives the larger height is the lower foot. In my reading this is the foot that stands on the ground; the code only takes the maximum.
+- The position forward and sideways is the mean of the two values. So the origin of the robot coordinates lies on the ground in the middle between the two feet.
+
+**From the torso to the camera.** The other three links depend only on the
+head. ``RobotCameraMatrixProvider`` takes the measured angles of the two
+head joints and two fixed offsets from the dimensions file of the robot
+(``robotDimensions.cfg``):
+
+- :math:`t_\text{neck}`, from the torso origin to the head yaw joint: 420 mm up for the T1, and 325 mm up and 6 mm forward for the K1.
+- :math:`t_\text{cam}`, from the head pitch joint to the camera: 43 mm forward, 14 mm to the right and 121 mm up for the T1; 60 mm forward, 35 mm to the left and 93 mm up for the K1.
+
+**Why yaw first and pitch second?** The order in the product is the order
+of the joints in the body. The yaw joint is fixed to the torso. The pitch
+joint sits on the part that the yaw joint turns, so its axis turns with
+the yaw.
+
+**Does the height of the camera change?** Yes, and :math:`t` follows it in
+every image. A squat or a step changes :math:`T_\text{torso}`. A head
+pitch moves the camera on a small circle about the neck, because
+:math:`t_\text{cam}` is not zero.
+
+**What is the focal length?** In a pinhole camera, all rays pass through
+one point, and the image lies at the distance :math:`f` from it [#fpic]_.
+The code counts :math:`f` in pixels, so that it can be compared with
+positions in the image.
+
+.. figure:: figures/focal.png
+   :name: bhper-fig-focal
+   :alt: Two top views of a camera. Left, a dark dot, the pinhole, and to its right a blue bar with tick marks, the image, 640 pixels wide. An arrow under the drawing shows the distance from the dot to the bar, named f = 387 pixels. Two thin lines from the dot to the two ends of the bar enclose a pale triangle; the angle between them at the dot is named alpha. A dashed line from the dot meets the bar in its middle. A yellow ray goes from the dot to a yellow point on the upper half of the bar, and a blue arrow along the bar from its middle to that point is named c x minus x. Right, the same dot with two bars of the same length. The blue bar at f = 387 is seen under a wide angle of 79 degrees. An orange bar at f = 879, more than twice as far away, is seen under a narrow angle of 40 degrees.
+   :width: 100%
+
+   Left: the toy camera from above, to scale. The ray to a pixel leaves
+   the forward direction by an angle whose tangent is
+   :math:`(c_x - x) / f`. This is why :eq:`bhper-ray` divides by
+   :math:`f`. Right: with a larger :math:`f`, the same 640 pixels cover a
+   narrower view, so each pixel is a smaller angle.
 
 **Image to ground.** A pixel :math:`(x, y)` is a direction. In the camera
 frame, with the optical centre :math:`(c_x, c_y)` and the focal length
@@ -226,12 +322,23 @@ frame, with the optical centre :math:`(c_x, c_y)` and the focal length
    \qquad
    p = t - \frac{t_z}{d_z}\, d .
 
-The first vector says: one unit forward, and to the left and up as far as
-the pixel is from the image centre (the image :math:`x` grows to the
-right and :math:`y` grows downwards, so both signs turn). :math:`R` turns
-the direction into robot coordinates. The last formula follows the ray
-from the camera until its height is zero. The point :math:`p` is on the
-ground.
+.. figure:: figures/ray.png
+   :name: bhper-fig-ray
+   :alt: Three drawings. First, a synthetic camera image of a green field with a white centre circle. Small white arrows in the top left corner show that x grows to the right and y grows downwards. A white cross marks the image centre and a yellow dot marks a pixel that is left of and above the centre. A blue arrow from the centre to the left is named c x minus x, and a pink arrow from its end up to the pixel is named c y minus y. Second, an oblique view of the camera as a dark dot with three thin grey axes named forward, left and up. A blue rectangle named image stands across the forward axis. A dark arrow of length 1 goes from the camera along the forward axis to the rectangle, a blue arrow named c x minus x over f continues to the left and a pink arrow named c y minus y over f continues up to the yellow dot. A thick yellow arrow named d cam goes from the camera directly to the yellow dot. Third, a side view of a stick robot on grass with its camera at the point t. A dashed level line starts at the camera. A grey line, the camera axis, points down from it, with an arc named R between the two and a short blue bar named image across its end. The thick yellow arrow, now named d, leaves the camera through the blue bar, less steeply than the camera axis. A short pink bar named d z shows how far the arrow goes down. A long pink arrow named t z shows the height of the camera. A dashed yellow line continues the arrow to a yellow point named p on the grass.
+   :width: 100%
+
+   Equation :eq:`bhper-ray` in three drawings, for one pixel of a toy
+   image. In the last one, the arrow :math:`d` goes down by
+   :math:`d_z`, and the camera is :math:`t_z` above the ground, so the
+   ray needs :math:`-t_z / d_z` arrows to reach the ground.
+
+**Why** :math:`c_x - x` **and not** :math:`x - c_x`\ **?** The image
+:math:`x` grows to the right and :math:`y` grows downwards, as in almost
+all image software. B-Human chose camera axes like its robot axes:
+forward, left and up. Both are conventions. Many vision libraries, for
+example OpenCV, use the camera axes right, down and forward instead, and
+there the same ray is :math:`\big((x - c_x)/f,\ (y - c_y)/f,\ 1\big)`
+with no change of sign.
 
 **The code.**
 
@@ -298,38 +405,109 @@ penalised. Detectors that need the ground then give nothing.
    camera position; :math:`t_z` is its height above the ground.
    :math:`d_z` is the third component of the direction :math:`d`.
 
+.. [#fpic] In a real camera the image lies behind the pinhole and is
+   upside down. The drawings put it in front of the pinhole, at the same
+   distance. The angles are the same.
+
 .. _bhper-covariance:
 
-How sure is a point on the ground?
+How far off can a ground point be?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/MeasurementCovarianceProviders/MeasurementCovarianceProvider.cpp``.
 
-A walking robot shakes, and its camera angles are never known exactly.
-:numref:`bhper-fig-projection` shows why this matters more for far
-points. B-Human puts this into numbers with a simple model. It assumes
-that the direction of the camera is wrong by a small angle with a standard
-deviation :math:`\sigma_1` up and down and :math:`\sigma_2` to the sides.
-For a point at the distance :math:`d` from the foot point of the camera,
-with the camera at height :math:`h`:
+Step 2 gives exactly one point on the ground for a pixel. That point is
+right only if the camera matrix is right. It never is exactly: the robot
+shakes when it walks, and the joint angles have small errors. A small
+error in the direction of the camera moves the point on the ground, and
+:numref:`bhper-fig-projection` shows that it moves a far point much more
+than a near one.
+
+So this section answers one question: **if the computed point is**
+:math:`p`\ **, how far from** :math:`p` **can the real point be, and in
+which direction?** The self-localisation needs the answer, because it must
+trust a near point more than a far one.
+
+**The answer is an ellipse.** B-Human assumes that the direction of the
+camera is wrong by a small angle: about :math:`\sigma_1` up or down and
+about :math:`\sigma_2` to the left or right [#sd]_. Each of the two moves
+the point in a different direction, and by a different length. For a
+point at the distance :math:`d` from the foot point of the camera, with
+the camera at height :math:`h`:
 
 .. math::
    :label: bhper-cov
 
-   \Sigma_\text{local} =
-   \begin{pmatrix}
-     \left( \dfrac{h}{\tan\!\big(\arctan(h/d) - \sigma_1\big)} - d \right)^{2} & 0 \\
-     0 & \big( d \tan \sigma_2 \big)^{2}
-   \end{pmatrix},
+   a = \frac{h}{\tan\!\big(\arctan(h/d) - \sigma_1\big)} - d ,
    \qquad
+   b = d \tan \sigma_2 .
+
+:math:`a` is the error along the ray and :math:`b` the error across it.
+They are the two half axes of an ellipse around the point.
+
+.. figure:: figures/cov_angles.png
+   :name: bhper-fig-cov-angles
+   :alt: Three drawings, one above the other, that share the same horizontal scale. First, a side view: a stick robot stands on grass, an arrow named h shows the height of its camera and a dashed line from the camera is the horizon. A yellow ray goes from the camera down to a yellow point on the ground, at the distance d from the robot. The angle between the horizon and this ray is named alpha. A pink ray leaves the camera a small angle sigma 1 higher and meets the ground at a pink point farther away. The piece of ground between the two points is a thick pink bar, named h over tan of alpha minus sigma 1, minus d. Second, a top view of the grass with an orange robot marker on the left that looks to the right. A yellow ray goes straight to the yellow point. A blue ray leaves the robot turned by a small angle sigma 2 and ends at a blue point beside the yellow one; the thick blue bar between them is named d tan sigma 2. The pink bar of the side view lies behind the yellow point. A white ellipse around the yellow point passes through the pink point and the blue point. Third, the same top view for a point that lies to the left of the robot's forward direction. The ellipse of the second drawing is repeated with a dashed outline straight ahead of the robot and is named Sigma local. A curved arrow named Q leads from it to a solid ellipse named Sigma around the real point. Thin white marks show the distance x of the real point forward, its distance y to the left, its distance d from the robot and the angle phi between the forward direction and the ray. The solid ellipse has the same size, and it is turned so that its pink bar continues the yellow ray from the robot to the point.
+   :width: 90%
+
+   Top and middle: :math:`a` (pink) and :math:`b` (blue) of
+   :eq:`bhper-cov`, with :math:`\alpha = \arctan(h/d)`. Bottom: the
+   same ellipse for a point that is not straight ahead. Both angles are
+   drawn 3 times larger than the configured values.
+
+**What is** :math:`\Sigma_\text{local}`\ **?** A program cannot store
+a drawing of an ellipse. It stores a 2 × 2 matrix, the *covariance*:
+
+.. math::
+
+   \Sigma_\text{local} = \begin{pmatrix} a^2 & 0 \\ 0 & b^2 \end{pmatrix}.
+
+The two numbers on the diagonal are the squares of the half axes. The two
+zeros say that the ellipse is not tilted against the axes in which it is
+written. "Local" names these axes: the first one points along the ray and
+the second one across it. They belong to this one point.
+
+**Why is that not the result?** The robot stores every point in its own
+axes, forward and left. The two pairs of axes are the same only for a
+point straight ahead. For every other point the same ellipse must be
+written again in the robot's axes. That matrix is :math:`\Sigma`.
+
+**What is** :math:`Q`\ **?** The rotation from the axes of the point to
+the axes of the robot. The ray to a point at :math:`(x, y)` leaves the
+forward direction by an angle :math:`\varphi`, and a rotation by
+:math:`\varphi` is
+
+.. math::
+
+   Q = \begin{pmatrix} \cos\varphi & -\sin\varphi \\ \sin\varphi & \cos\varphi \end{pmatrix}
+     = \frac{1}{d} \begin{pmatrix} x & -y \\ y & x \end{pmatrix} .
+
+The second form needs no angle. In the triangle of the bottom drawing,
+:math:`\cos\varphi = x/d` and :math:`\sin\varphi = y/d`, with
+:math:`d = \sqrt{x^2 + y^2}`. So the code never computes
+:math:`\varphi`.
+
+**Why** :math:`Q` **on both sides?** An error is a small arrow
+:math:`e` from the computed point to the real one. In the axes of the
+point its two numbers are (along, across). In the robot's axes the same
+arrow is :math:`Q\,e`: one :math:`Q` for one arrow. A covariance is
+made of products of two such numbers (it is the mean of
+:math:`e\,e^\top`), so it gets one :math:`Q` for each of the two:
+
+.. math::
+
    \Sigma = Q\, \Sigma_\text{local}\, Q^\top .
 
-The first entry: :math:`\arctan(h/d)` is the angle of the ray below the
-horizon. Make it smaller by :math:`\sigma_1`, see where that ray meets the
-ground, and take the difference to :math:`d`. The second entry: a turn by
-:math:`\sigma_2` moves a point at distance :math:`d` sideways by
-:math:`d \tan \sigma_2`. :math:`Q` is the rotation that turns the first
-axis into the direction from the camera to the point.
+A check with a point exactly to the left, :math:`(x, y) = (0, d)`:
+
+.. math::
+
+   Q = \begin{pmatrix} 0 & -1 \\ 1 & 0 \end{pmatrix},
+   \qquad
+   \Sigma = \begin{pmatrix} b^2 & 0 \\ 0 & a^2 \end{pmatrix}.
+
+The long axis :math:`a` has moved from the first place to the second: it
+now lies on the robot's left axis, which is the direction of the ray.
 
 **The code.**
 
@@ -358,7 +536,7 @@ axis into the direction from the camera to the point.
 - The first two lines go from the point to the camera frame and back to robot axes. What is left is the vector *from the camera to the point*, ``unscaledWorld``.
 - ``pointInWorld`` is its part along the ground, and ``distance`` is :math:`d`: the distance from the point below the camera, not from the robot's origin.
 - ``cossin`` is this vector with length 1, so ``rot`` is the rotation :math:`Q` without any call of sine or cosine.
-- The two ``sqr(...)`` entries are the two diagonal entries of :eq:`bhper-cov`. ``rotationDeviation.x()`` is :math:`\sigma_1` and ``.y()`` is :math:`\sigma_2`.
+- The two ``sqr(...)`` entries are :math:`a^2` and :math:`b^2` of :eq:`bhper-cov`. ``rotationDeviation.x()`` is :math:`\sigma_1` and ``.y()`` is :math:`\sigma_2`.
 - ``fixCovariance`` makes the matrix exactly symmetric again after the rounding errors of the multiplication.
 - The comment in the first line matters for Step 13: the covariance is always computed as if the point were on the floor.
 
@@ -380,6 +558,10 @@ rad while the robot stands.
 Each line, circle, crossing, mark, ball and robot of the later steps gets
 its covariance from this one function. The self-localisation uses it to
 decide how much to trust each measurement.
+
+.. [#sd] :math:`\sigma_1` and :math:`\sigma_2` are standard deviations:
+   the usual size of a random error. About two of three errors are
+   smaller than one standard deviation.
 
 Step 3: where the field ends
 ----------------------------

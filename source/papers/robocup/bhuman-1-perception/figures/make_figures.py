@@ -260,6 +260,292 @@ def fig_projection(sc):
 
 
 # ---------------------------------------------------------------- 4. field boundary
+def fig_camera_chain():
+    """The chain ground -> torso -> neck -> head joints -> camera, with the T1 dimensions."""
+    from matplotlib.patches import Arc
+    BODY = "#c9ccd3"
+    neck_len, cam_off = 420.35, np.array([42.9, 121.4])   # T1 robotDimensions.cfg
+    hip_h = 558.0                                          # T1 leg lengths, standing
+    th_t, th_p = np.deg2rad(14), np.deg2rad(26)            # torso lean and head pitch, for the drawing
+
+    def ax_x(th):
+        return np.array([np.cos(th), -np.sin(th)])
+
+    def ax_z(th):
+        return np.array([np.sin(th), np.cos(th)])
+
+    def triad(a, o, th, size=150, col=INK, lw=1.6):
+        arrow(a, o, o + size * ax_x(th), color=col, lw=lw, ms=9, zorder=8)
+        arrow(a, o, o + size * ax_z(th), color=col, lw=lw, ms=9, zorder=8)
+
+    fig = plt.figure(figsize=(12, 6.9))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.12, 1], height_ratios=[1, 1], wspace=0.04, hspace=0.16)
+    # ---- 1. side view of the whole chain
+    a = fig.add_subplot(gs[:, 0])
+    G = np.array([0.0, 0.0])
+    H = np.array([-25.0, hip_h])
+    N = H + neck_len * ax_z(th_t)
+    th_c = th_t + th_p
+    C = N + cam_off[0] * ax_x(th_c) + cam_off[1] * ax_z(th_c)
+    a.add_patch(Rectangle((-600, -150), 2600, 150, color=GRASS))
+    a.plot([35, 70, H[0]], [0, 290, H[1]], color=BODY, lw=13, solid_capstyle="round", solid_joinstyle="round")
+    a.plot([-20, 120], [14, 14], color=BODY, lw=11, solid_capstyle="round")
+    a.plot([H[0], N[0]], [H[1], N[1]], color=BODY, lw=22, solid_capstyle="round")
+    a.add_patch(Circle(N + 75 * ax_z(th_c) + 5 * ax_x(th_c), 95, color=BODY))
+    # viewing ray
+    hit = C[0] + C[1] / np.tan(th_c)
+    a.plot([C[0], hit], [C[1], 0], color=YELLOW, lw=2.2, zorder=4)
+    a.plot(hit, 0, "o", color=YELLOW, ms=10, mec="white", mew=1.4, zorder=7)
+    # the links
+    a.plot([H[0], H[0]], [H[1], H[1] + 300], color=GREY, lw=1, ls="--")
+    a.add_patch(Arc(H, 440, 440, theta1=90 - np.degrees(th_t), theta2=90, color=BLUE, lw=2.2, zorder=6))
+    a.text(H[0] - 22, H[1] + 215, "IMU", color=BLUE, fontsize=10, ha="right", va="center")
+    arrow(a, G, H, color=BLUE, lw=3.2, ms=15, zorder=6)
+    arrow(a, H, N, color=GREEN, lw=3.2, ms=15, zorder=6)
+    e = N + 250 * ax_z(th_t)
+    a.plot([N[0], e[0]], [N[1], e[1]], color=GREY, lw=1, ls="--")
+    a.add_patch(Arc(N, 400, 400, theta1=90 - np.degrees(th_c), theta2=90 - np.degrees(th_t), color=ORANGE, lw=2.2,
+                    zorder=6))
+    q = N + 235 * ax_z((th_t + th_c) / 2)
+    a.text(q[0], q[1], "pitch", color=ORANGE, fontsize=10, ha="center", va="bottom")
+    arrow(a, N, C, color=PINK, lw=3.2, ms=13, zorder=7)
+    triad(a, G, 0)
+    triad(a, H, th_t, size=120)
+    triad(a, C, th_c, size=125)
+    for o in (G, H, N):
+        a.plot(*o, "o", color="white", ms=7, mec=INK, mew=1.4, zorder=9)
+    a.plot(*C, "o", color=YELLOW, ms=9, mec=INK, mew=1.2, zorder=9)
+    a.text(G[0] - 45, 60, "ground", color=INK, fontsize=10, ha="right", va="bottom")
+    a.text(-70, hip_h * 0.5, r"$T_{\mathrm{torso}}$", color=BLUE, fontsize=13, ha="right", va="center")
+    q = (H + N) / 2
+    a.text(q[0] + 60, q[1] - 20, r"$t_{\mathrm{neck}}$", color=GREEN, fontsize=13, ha="left", va="center")
+    a.text(N[0] - 120, N[1] + 95, r"$t_{\mathrm{cam}}$", color="#d81b60", fontsize=13, ha="right", va="center")
+    a.text(H[0] - 35, H[1] + 10, "torso", color=INK, fontsize=10, ha="right", va="center")
+    a.text(N[0] - 115, N[1] - 5, "neck", color=INK, fontsize=10, ha="right", va="center")
+    a.text(C[0] + 115, C[1] + 60, "camera", color=INK, fontsize=10, ha="left", va="center")
+    # the result: t and R
+    a.annotate("", C + np.array([14, -22]), G + np.array([28, 6]),
+               arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.4, ls=(0, (4, 3)), mutation_scale=13,
+                               connectionstyle="arc3,rad=0.38"))
+    a.text(440, 470, "$t$", color=INK, fontsize=14, ha="left", va="center")
+    q = C + 170 * ax_x(th_c) + 55 * ax_z(th_c)
+    a.text(q[0], q[1], "$R$", color=INK, fontsize=14, ha="left", va="bottom")
+    a.set_xlim(-560, 1060)
+    a.set_ylim(-150, 1400)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from the side: four links from the ground to the camera", fontsize=10)
+    # ---- 2. top view: head yaw
+    a = fig.add_subplot(gs[0, 1])
+    yaw = np.deg2rad(38)
+    off = np.array([42.9, -13.9])
+    rz = np.array([[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]])
+    a.add_patch(Ellipse((-5, 0), 150, 330, color=BODY))
+    a.add_patch(Ellipse(rz @ np.array([10, 0]), 190, 160, angle=np.degrees(yaw), fc="#e3e5ea", ec=BODY, lw=1.5))
+    a.plot([0, 330], [0, 0], color=GREY, lw=1, ls="--")
+    cz = rz @ off
+    fw = rz @ np.array([1.0, 0.0])
+    a.add_patch(Arc((0, 0), 360, 360, theta1=0, theta2=np.degrees(yaw), color=ORANGE, lw=2.2, zorder=6))
+    a.text(200, 62, "yaw", color=ORANGE, fontsize=10, ha="left", va="center")
+    a.plot([0, 260 * fw[0]], [0, 260 * fw[1]], color=GREY, lw=1, ls="--")
+    arrow(a, (0, 0), cz, color=PINK, lw=3.2, ms=11, zorder=7)
+    arrow(a, cz, cz + 250 * fw, color=YELLOW, lw=2.6, ms=14, zorder=6)
+    a.plot(0, 0, "o", color="white", ms=7, mec=INK, mew=1.4, zorder=9)
+    a.plot(*cz, "o", color=YELLOW, ms=9, mec=INK, mew=1.2, zorder=9)
+    a.text(-20, -25, "neck", color=INK, fontsize=10, ha="right", va="top")
+    a.set_xlim(-330, 420)
+    a.set_ylim(-190, 290)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from above: the head yaw", fontsize=10)
+    # ---- 3. the torso matrix from the two soles
+    a = fig.add_subplot(gs[1, 1])
+    a.add_patch(Rectangle((-520, -90), 1200, 90, color=GRASS))
+    Hc = np.array([10.0, 545.0])
+    back, front, lift = -150.0, 170.0, 75.0
+    a.plot([back, back + 60, Hc[0]], [14, 285, Hc[1]], color=BODY, lw=11, solid_capstyle="round",
+           solid_joinstyle="round")
+    a.plot([back - 55, back + 85], [12, 12], color=BODY, lw=10, solid_capstyle="round")
+    a.plot([front, front - 10, Hc[0]], [lift + 14, 330, Hc[1]], color="#dfe1e6", lw=11, solid_capstyle="round",
+           solid_joinstyle="round")
+    a.plot([front - 55, front + 85], [lift + 12, lift + 12], color="#dfe1e6", lw=10, solid_capstyle="round")
+    a.plot([Hc[0], Hc[0] + 60], [Hc[1], Hc[1] + 230], color=BODY, lw=20, solid_capstyle="round")
+    a.plot([-420, 520], [Hc[1], Hc[1]], color=GREY, lw=1, ls="--")
+    a.plot([front - 70, 520], [lift, lift], color=GREY, lw=1, ls="--")
+    a.annotate("", (-330, 0), (-330, Hc[1]), arrowprops=dict(arrowstyle="<->", color=BLUE, lw=2.4))
+    a.annotate("", (430, lift), (430, Hc[1]), arrowprops=dict(arrowstyle="<->", color=GREY, lw=1.6))
+    mid = (back + front) / 2
+    arrow(a, (mid, 0), Hc, color=BLUE, lw=3.2, ms=15, zorder=6)
+    triad(a, np.array([mid, 0.0]), 0, size=110)
+    a.plot(mid, 0, "o", color="white", ms=7, mec=INK, mew=1.4, zorder=9)
+    a.plot(*Hc, "o", color="white", ms=7, mec=INK, mew=1.4, zorder=9)
+    a.plot([back, front], [-45, -45], color="white", lw=1.2)
+    for x in (back, mid, front):
+        a.plot([x, x], [-60, -30], color="white", lw=1.2)
+    a.text(-350, Hc[1] / 2, "foot on\nthe ground", color=BLUE, fontsize=9.5, ha="right", va="center")
+    a.text(450, (lift + Hc[1]) / 2, "lifted\nfoot", color=GREY, fontsize=9.5, ha="left", va="center")
+    a.text(Hc[0] + 70, Hc[1] * 0.42, r"$T_{\mathrm{torso}}$", color=BLUE, fontsize=13, ha="left", va="center")
+    a.set_xlim(-620, 680)
+    a.set_ylim(-90, 800)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("the torso matrix, from the two feet", fontsize=10)
+    save(fig, "camera_chain.png")
+    print(f"  camera_chain: camera at {np.round(C)}, ray lands at {hit:.0f} mm")
+
+
+def fig_focal():
+    """The focal length: the distance from the pinhole to the image, counted in pixels. Top views."""
+    from matplotlib.patches import Arc
+    cam = bh.Camera()
+    f, hw = cam.f, cam.W / 2
+    fig, ax = plt.subplots(1, 2, figsize=(11.5, 4.4), gridspec_kw={"width_ratios": [660, 1090], "wspace": 0.05})
+    # 1. the triangle that defines f
+    a = ax[0]
+    a.add_patch(Polygon([[0, 0], [f, hw], [f, -hw]], fc=BLUE, alpha=0.10, ec="none"))
+    a.plot([0, f], [0, hw], color=BLUE, lw=1)
+    a.plot([0, f], [0, -hw], color=BLUE, lw=1)
+    a.plot([f, f], [-hw, hw], color=BLUE, lw=4, solid_capstyle="butt", zorder=4)
+    for y in np.arange(-hw, hw + 1, 40):
+        a.plot([f - 9, f + 9], [y, y], color=BLUE, lw=0.8, zorder=4)
+    a.plot([0, f], [0, 0], color=GREY, lw=1, ls="--")
+    off = 190.0
+    a.plot([0, f], [0, off], color=YELLOW, lw=3, zorder=5)
+    a.plot(f, off, "o", color=YELLOW, ms=10, mec=INK, mew=1, zorder=7)
+    arrow(a, (f, 0), (f, off - 8), color=CYAN, lw=4, ms=12, zorder=6)
+    a.text(f - 16, off * 0.45, "$c_x - x$", color="#1e88c8", fontsize=12, ha="right", va="center")
+    a.add_patch(Circle((0, 0), 11, color=INK, zorder=8))
+    a.annotate("", (0, -hw - 45), (f, -hw - 45), arrowprops=dict(arrowstyle="<->", color=INK, lw=1.4))
+    a.text(f / 2, -hw - 55, "$f$ = 387 pixels", color=INK, fontsize=12, ha="center", va="top")
+    a.annotate("", (f + 55, -hw), (f + 55, hw), arrowprops=dict(arrowstyle="<->", color=BLUE, lw=1.4))
+    a.text(f + 70, 0, "$w$ = 640\npixels", color=BLUE, fontsize=11, ha="left", va="center")
+    al = np.degrees(np.arctan(hw / f))
+    a.add_patch(Arc((0, 0), 190, 190, theta1=-al, theta2=al, color=INK, lw=1.2))
+    a.text(-14, 62, r"$\alpha$", color=INK, fontsize=13, ha="right", va="center")
+    a.text(f, hw + 14, "image", color=BLUE, fontsize=9, ha="center", va="bottom")
+    a.set_xlim(-70, 590)
+    a.set_ylim(-hw - 105, hw + 50)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from above: the pinhole and the image", fontsize=10)
+    # 2. the same image width, farther from the pinhole
+    a = ax[1]
+    f2 = hw / np.tan(np.deg2rad(20))
+    for ff, col, lab in ((f, BLUE, r"$f$ = 387, $\alpha$ = 79°"), (f2, ORANGE, r"$f$ = 879, $\alpha$ = 40°")):
+        a.add_patch(Polygon([[0, 0], [1040, 1040 * hw / ff], [1040, -1040 * hw / ff]], fc=col, alpha=0.10, ec="none"))
+        a.plot([0, 1040], [0, 1040 * hw / ff], color=col, lw=1)
+        a.plot([0, 1040], [0, -1040 * hw / ff], color=col, lw=1)
+        a.plot([ff, ff], [-hw, hw], color=col, lw=4, solid_capstyle="butt", zorder=4)
+        a.text(ff + 6, -hw - 16, lab, color=col, fontsize=10.5, ha="right", va="top")
+    a.plot([0, 1040], [0, 0], color=GREY, lw=1, ls="--")
+    a.add_patch(Circle((0, 0), 11, color=INK, zorder=8))
+    a.set_xlim(-50, 1040)
+    a.set_ylim(-hw - 105, hw + 50)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("the same 640 pixels, farther away: a narrower view", fontsize=10)
+    save(fig, "focal.png")
+    print(f"  focal: f {f:.1f}, f2 {f2:.1f}")
+
+
+def fig_ray(sc):
+    """Image to ground in three drawings: the pixel, the direction in the camera, the ray to the ground."""
+    from matplotlib.patches import Arc
+    cam = bh.Camera(tilt=0.62)
+    img = bh.render(cam, sc.pose, seed=2)
+    px = np.array([150.0, 165.0])
+    L, U = (cam.cx - px[0]) / cam.f, (cam.cy - px[1]) / cam.f
+    fig = plt.figure(figsize=(10.5, 7.9))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1, 0.82], width_ratios=[1, 1.12], hspace=0.16, wspace=0.06)
+    # 1. the image
+    a = fig.add_subplot(gs[0, 0])
+    show(a, img * 0.8, cam, "the image: how far is the pixel from the centre")
+    a.plot([cam.cx - 14, cam.cx + 14], [cam.cy, cam.cy], color="white", lw=1.6)
+    a.plot([cam.cx, cam.cx], [cam.cy - 14, cam.cy + 14], color="white", lw=1.6)
+    arrow(a, (cam.cx, cam.cy), (px[0], cam.cy), color=CYAN, lw=3, ms=14, zorder=5)
+    arrow(a, (px[0], cam.cy), (px[0], px[1]), color=PINK, lw=3, ms=14, zorder=5)
+    a.plot(*px, "o", color=YELLOW, ms=10, mec="white", mew=1.4, zorder=7)
+    a.text((cam.cx + px[0]) / 2, cam.cy + 12, "$c_x - x$", color=CYAN, fontsize=12, ha="center", va="top")
+    a.text(px[0] - 12, (cam.cy + px[1]) / 2, "$c_y - y$", color=PINK, fontsize=12, ha="right", va="center")
+    arrow(a, (22, 22), (92, 22), color="white", lw=1.4, ms=10)
+    arrow(a, (22, 22), (22, 92), color="white", lw=1.4, ms=10)
+    a.text(100, 22, "$x$", color="white", fontsize=12, va="center")
+    a.text(22, 100, "$y$", color="white", fontsize=12, ha="center", va="top")
+    # 2. the direction in the camera frame, oblique view
+    a = fig.add_subplot(gs[0, 1])
+
+    def pr(F, Lf, Up):
+        return np.array([F + 0.50 * Lf, Up + 0.42 * Lf])
+
+    hw, hh = cam.cx / cam.f, cam.cy / cam.f
+    a.add_patch(Polygon([pr(1, hw, hh), pr(1, -hw, hh), pr(1, -hw, -hh), pr(1, hw, -hh)], fc=BLUE, alpha=0.13,
+                        ec="none"))
+    a.add_patch(Polygon([pr(1, hw, hh), pr(1, -hw, hh), pr(1, -hw, -hh), pr(1, hw, -hh)], fill=False, ec=BLUE,
+                        lw=2))
+    for q, lab, off, ha in ((pr(1.75, 0, 0), "forward", (0.03, 0), "left"), (pr(0, 0.55, 0), "left", (-0.02, 0.02), "right"),
+                            (pr(0, 0, 0.8), "up", (0, 0.04), "center")):
+        arrow(a, pr(0, 0, 0), q, color=GREY, lw=1, ms=9)
+        a.text(q[0] + off[0], q[1] + off[1], lab, color=GREY, fontsize=9, ha=ha, va="center" if off[1] == 0 else "bottom")
+    arrow(a, pr(0, 0, 0), pr(1, 0, 0), color=INK, lw=3, ms=14, zorder=5)
+    arrow(a, pr(1, 0, 0), pr(1, L, 0), color=CYAN, lw=3, ms=14, zorder=5)
+    arrow(a, pr(1, L, 0), pr(1, L, U), color=PINK, lw=3, ms=14, zorder=5)
+    arrow(a, pr(0, 0, 0), pr(1, L, U), color=YELLOW, lw=3.4, ms=16, zorder=6)
+    a.plot(*pr(1, L, U), "o", color=YELLOW, ms=10, mec=INK, mew=1.0, zorder=7)
+    a.add_patch(Circle(pr(0, 0, 0), 0.06, color=INK, zorder=8))
+    a.text(0.42, -0.06, "1", color=INK, fontsize=12, ha="center", va="top")
+    q = (pr(1, 0, 0) + pr(1, L, 0)) / 2
+    a.text(1.37, -0.07, "$(c_x - x)/f$", color="#1e88c8", fontsize=11, ha="right", va="top")
+    q = (pr(1, L, 0) + pr(1, L, U)) / 2
+    a.text(q[0] + 0.05, q[1], "$(c_y - y)/f$", color="#d81b60", fontsize=11, ha="left", va="center")
+    q = pr(1, L, U) * 0.5
+    a.text(q[0] - 0.02, q[1] + 0.07, r"$d_{\mathrm{cam}}$", color=INK, fontsize=13, ha="right", va="bottom")
+    q = pr(1, -hw, -hh)
+    a.text(q[0] + 0.09, q[1] + 0.12, "image", color=BLUE, fontsize=9, ha="left", va="bottom")
+    a.set_xlim(-0.35, 2.15)
+    a.set_ylim(-1.05, 1.1)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("in the camera: a direction", fontsize=10)
+    # 3. side view along the ray: turn with R, then follow the ray to the ground
+    a = fig.add_subplot(gs[1, :])
+    d = cam.R @ np.array([1.0, L, U])
+    dh, dz, h = np.hypot(d[0], d[1]), d[2], cam.t[2]
+    dist = h / -dz * dh
+    S = 1150.0
+    a.add_patch(Rectangle((-900, -260), 5000, 260, color=GRASS))
+    a.plot([-60, -60], [0, 560], color=INK, lw=5, solid_capstyle="round")
+    a.plot([-60, -40], [560, h - 60], color=INK, lw=7, solid_capstyle="round")
+    a.add_patch(Circle((-40, h), 100, color=INK))
+    a.plot([0, 1700], [h, h], color=GREY, lw=1, ls="--")
+    a.add_patch(Arc((0, h), 900, 900, theta1=-np.degrees(cam.tilt), theta2=0, color=GREY, lw=1.4))
+    ca = np.array([np.cos(cam.tilt), -np.sin(cam.tilt)])
+    cn = np.array([ca[1], -ca[0]])
+    e = np.array([0, h]) + 780 * ca
+    a.plot([0, e[0]], [h, e[1]], color=GREY, lw=1.4)
+    b0, b1 = e + 780 * hh * cn, e - 780 * hh * cn
+    a.plot([b0[0], b1[0]], [b0[1], b1[1]], color=BLUE, lw=3, solid_capstyle="butt", zorder=5)
+    a.text(b0[0] + 90, b0[1] - 10, "image", color=BLUE, fontsize=9, ha="left", va="bottom")
+    a.text(530, h - 75, "$R$", color=GREY, fontsize=13, ha="left", va="center")
+    a.plot([0, dist], [h, 0], color=YELLOW, lw=1.8, ls=(0, (4, 3)), zorder=4)
+    tip = np.array([S * dh, h + S * dz])
+    arrow(a, (0, h), tip, color=YELLOW, lw=3.6, ms=18, zorder=6)
+    a.plot([tip[0], tip[0]], [h, tip[1]], color=PINK, lw=3, solid_capstyle="butt", zorder=5)
+    a.text(tip[0] + 45, (h + tip[1]) / 2 + 20, "$d_z$", color="#d81b60", fontsize=13, ha="left", va="center")
+    a.text(S * dh * 0.84, h + S * dz * 0.84 - 60, "$d$", color=INK, fontsize=13, ha="right", va="top")
+    a.text(20, h + 110, "$t$", color=INK, fontsize=13, ha="left", va="bottom")
+    a.annotate("", (-380, 0), (-380, h), arrowprops=dict(arrowstyle="<->", color=PINK, lw=1.8))
+    a.text(-450, h / 2, "$t_z$", color="#d81b60", ha="right", va="center", fontsize=13)
+    a.plot(dist, 0, "o", color=YELLOW, ms=11, mec="white", mew=1.4, zorder=7, clip_on=False)
+    a.text(dist, -70, "$p$", color="white", fontsize=14, ha="center", va="top")
+    a.set_xlim(-900, 3500)
+    a.set_ylim(-260, 1380)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from the side: turn the direction with $R$, then follow it down to the ground", fontsize=10)
+    save(fig, "ray.png")
+    print(f"  ray: pixel {px}, left {L:.2f}, up {U:.2f}, d {np.round(d, 2)}, ground distance {dist:.0f} mm")
+
+
 def fig_boundary(sc):
     cam = sc.cam
     fig, ax = plt.subplots(1, 3, figsize=(12.5, 3.3), gridspec_kw={"width_ratios": [1, 0.6, 1]})
@@ -536,6 +822,114 @@ def fig_patches(sc):
 
 
 # ---------------------------------------------------------------- 11. measurement covariance
+def fig_cov_angles():
+    """The two entries of the covariance as two small angles. Angles drawn 3 times larger."""
+    from matplotlib.patches import Arc
+    cam = bh.Camera(tilt=0.40)
+    k = 3.0
+    s1, s2 = 0.02 * k, 0.06 * k
+    x0, h, d = cam.t[0], cam.t[2], 3000.0
+    al = np.arctan(h / d)
+    along = h / np.tan(al - s1) - d
+    across = d * np.tan(s2)
+    fig, ax = plt.subplots(3, 1, figsize=(9.5, 11.1), sharex=True,
+                           gridspec_kw={"height_ratios": [1.73, 1.52, 2.75]})
+    # side view
+    a = ax[0]
+    a.add_patch(Rectangle((-700, -330), 5600, 330, color=GRASS))
+    a.plot([x0 - 40, x0 - 40], [0, 560], color=INK, lw=5, solid_capstyle="round")
+    a.plot([x0 - 40, x0 - 20], [560, h - 60], color=INK, lw=7, solid_capstyle="round")
+    a.add_patch(Circle((x0 - 20, h), 100, color=INK))
+    a.plot([x0, x0 + 4300], [h, h], color=GREY, lw=1, ls="--")
+    a.text(x0 + 4300, h + 50, "horizon", color=GREY, ha="right", fontsize=9)
+    a.plot([x0, x0 + d], [h, 0], color=YELLOW, lw=2.2, zorder=4)
+    a.plot([x0, x0 + d + along], [h, 0], color=PINK, lw=2.2, zorder=4)
+    a.add_patch(Arc((x0, h), 1500, 1500, theta1=-np.degrees(al), theta2=0, color=INK, lw=1.2))
+    a.text(x0 + 830, h - 120, r"$\alpha$", fontsize=13, color=INK, ha="center", va="center")
+    a.add_patch(Arc((x0, h), 3400, 3400, theta1=-np.degrees(al), theta2=-np.degrees(al - s1), color=RED, lw=2.4,
+                    zorder=6))
+    a.text(x0 + 1800, h - 470, r"$\sigma_1$", fontsize=13, color=RED, ha="left", va="center")
+    a.plot(x0 + d, 0, "o", color=YELLOW, ms=10, mec="white", mew=1.4, zorder=7, clip_on=False)
+    a.plot(x0 + d + along, 0, "o", color=PINK, ms=10, mec="white", mew=1.4, zorder=7, clip_on=False)
+    a.annotate("", (x0 - 330, 0), (x0 - 330, h), arrowprops=dict(arrowstyle="<->", color=INK, lw=1.2))
+    a.text(x0 - 400, h / 2, "$h$", color=INK, ha="right", va="center", fontsize=13)
+    a.annotate("", (x0, -110), (x0 + d, -110), arrowprops=dict(arrowstyle="<->", color="white", lw=1.2))
+    a.text(x0 + d / 2, -140, "$d$", color="white", ha="center", va="top", fontsize=13)
+    a.plot([x0 + d, x0 + d + along], [0, 0], color=PINK, lw=6, solid_capstyle="butt", zorder=5)
+    a.text(x0 + d + along + 130, 300, r"$\dfrac{h}{\tan(\alpha - \sigma_1)} - d$", color=INK, ha="left",
+           va="center", fontsize=11)
+    a.set_ylim(-330, 1400)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from the side: the camera looks a little too high", fontsize=10)
+    # top view, forward to the right
+    a = ax[1]
+    a.set_facecolor(GRASS)
+    a.add_patch(Circle((x0, 0), 120, color=ORANGE, ec="white", lw=0.8, zorder=9))
+    a.add_patch(Polygon([[x0 + 280, 0], [x0 + 80, -95], [x0 + 80, 95]], color=ORANGE, ec="white", lw=0.8, zorder=9))
+    a.plot([x0, x0 + d], [0, 0], color=YELLOW, lw=2.2, zorder=4)
+    a.plot([x0, x0 + d], [0, across], color=CYAN, lw=2.2, zorder=4)
+    a.add_patch(Arc((x0, 0), 2400, 2400, theta1=0, theta2=np.degrees(s2), color=RED, lw=2.4, zorder=6))
+    a.text(x0 + 1290, 110, r"$\sigma_2$", fontsize=13, color="white", ha="left", va="center")
+    a.add_patch(Ellipse((x0 + d, 0), 2 * along, 2 * across, fc="white", ec="white", lw=1.4, alpha=0.22, zorder=3))
+    a.add_patch(Ellipse((x0 + d, 0), 2 * along, 2 * across, fill=False, ec="white", lw=1.6, zorder=5))
+    a.plot([x0 + d, x0 + d + along], [0, 0], color=PINK, lw=6, solid_capstyle="butt", zorder=5)
+    a.plot([x0 + d, x0 + d], [0, across], color=CYAN, lw=6, solid_capstyle="butt", zorder=5)
+    a.plot(x0 + d, 0, "o", color=YELLOW, ms=10, mec="white", mew=1.4, zorder=7)
+    a.plot(x0 + d + along, 0, "o", color=PINK, ms=10, mec="white", mew=1.4, zorder=7)
+    a.plot(x0 + d, across, "o", color=CYAN, ms=10, mec="white", mew=1.4, zorder=7)
+    a.text(x0 + d - 70, across / 2, r"$d\,\tan\sigma_2$", color="white", ha="right", va="center", fontsize=11)
+    a.set_xlim(-700, 4900)
+    a.set_ylim(-760, 760)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from above: the camera looks a little to the side", fontsize=10)
+    # top view of a point that is not straight ahead: Q turns the ellipse
+    a = ax[2]
+    a.set_facecolor(GRASS)
+    a.add_patch(Circle((x0, 0), 120, color=ORANGE, ec="white", lw=0.8, zorder=9))
+    a.add_patch(Polygon([[x0 + 280, 0], [x0 + 80, -95], [x0 + 80, 95]], color=ORANGE, ec="white", lw=0.8, zorder=9))
+    phi = np.deg2rad(24)
+    u, n = np.array([np.cos(phi), np.sin(phi)]), np.array([-np.sin(phi), np.cos(phi)])
+    o = np.array([x0, 0.0])
+    P = o + d * u
+    a.plot([x0, x0 + d], [0, 0], color="white", lw=1, ls="--", alpha=0.7, zorder=3)
+    a.add_patch(Ellipse((x0 + d, 0), 2 * along, 2 * across, fill=False, ec="white", lw=1.3, ls="--", alpha=0.8,
+                        zorder=4))
+    a.plot([x0 + d, x0 + d + along], [0, 0], color=PINK, lw=3, alpha=0.55, solid_capstyle="butt", zorder=4)
+    a.plot([x0 + d, x0 + d], [0, across], color=CYAN, lw=3, alpha=0.55, solid_capstyle="butt", zorder=4)
+    a.plot([P[0], P[0]], [0, P[1]], color="white", lw=1.2, ls=":", zorder=4)
+    a.add_patch(Arc(o, 1500, 1500, theta1=0, theta2=np.degrees(phi), color="white", lw=1.4, zorder=5))
+    a.text(x0 + 820, 150, r"$\varphi$", color="white", fontsize=13, ha="left", va="center")
+    a.text(x0 + 1500, -40, "$x$", color="white", fontsize=13, ha="center", va="top")
+    a.text(P[0] - 40, 300, "$y$", color="white", fontsize=13, ha="right", va="center")
+    a.text(x0 + 0.5 * d * u[0] - 40, 0.5 * d * u[1] + 60, "$d$", color="white", fontsize=13, ha="right", va="bottom")
+    a.plot([x0, P[0]], [0, P[1]], color=YELLOW, lw=2.2, zorder=4)
+    a.add_patch(Ellipse(P, 2 * along, 2 * across, angle=np.degrees(phi), fc="white", ec="white", alpha=0.22, zorder=3))
+    a.add_patch(Ellipse(P, 2 * along, 2 * across, angle=np.degrees(phi), fill=False, ec="white", lw=1.6, zorder=5))
+    e1, e2 = P + along * u, P + across * n
+    a.plot([P[0], e1[0]], [P[1], e1[1]], color=PINK, lw=6, solid_capstyle="butt", zorder=5)
+    a.plot([P[0], e2[0]], [P[1], e2[1]], color=CYAN, lw=6, solid_capstyle="butt", zorder=5)
+    a.plot(*P, "o", color=YELLOW, ms=10, mec="white", mew=1.4, zorder=7)
+    a.plot(*e1, "o", color=PINK, ms=10, mec="white", mew=1.4, zorder=7)
+    a.plot(*e2, "o", color=CYAN, ms=10, mec="white", mew=1.4, zorder=7)
+    rr = d + along + 190
+    t0, t1 = np.deg2rad(2), phi - np.deg2rad(2)
+    arrow(a, o + rr * np.array([np.cos(t0), np.sin(t0)]), o + rr * np.array([np.cos(t1), np.sin(t1)]), color="white",
+          lw=2, ms=16, connectionstyle="arc3,rad=0.11", zorder=8)
+    a.text(*(o + (rr + 190) * np.array([np.cos(phi / 2), np.sin(phi / 2)])), "$Q$", color="white", fontsize=14,
+           ha="center", va="center")
+    a.text(x0 + d, -across - 60, r"$\Sigma_{\mathrm{local}}$", color="white", fontsize=12, ha="center", va="top")
+    a.text(*(P - (along + 120) * u + 330 * n), r"$\Sigma$", color="white", fontsize=13, ha="center", va="center")
+    a.set_ylim(-800, 1950)
+    a.set_aspect("equal")
+    bare(a)
+    a.set_title("from above: a point that is not straight ahead", fontsize=10)
+    fig.subplots_adjust(hspace=0.12)
+    save(fig, "cov_angles.png")
+    print(f"  cov_angles: alpha {np.degrees(al):.1f} deg, along {along:.0f} mm, across {across:.0f} mm (angles x{k:g})")
+
+
 def fig_covariance():
     cam = bh.Camera(tilt=0.40)
     fig, ax = plt.subplots(1, 2, figsize=(11.5, 5.0))
@@ -720,6 +1114,9 @@ if __name__ == "__main__":
     fig_pipeline(A)
     fig_yhs(A)
     fig_projection(A)
+    fig_camera_chain()
+    fig_focal()
+    fig_ray(A)
     fig_boundary(A)
     fig_scan_grid(A)
     fig_regions(A)
@@ -727,6 +1124,7 @@ if __name__ == "__main__":
     fig_fitting(A)
     fig_circle_check(A, B)
     fig_patches(Scene((2750.0, -1750.0, np.deg2rad(-22)), tilt=0.52, seed=4))
+    fig_cov_angles()
     fig_covariance()
     fig_penalty_mark()
     fig_detector()

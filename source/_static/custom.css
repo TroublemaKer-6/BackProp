@@ -168,3 +168,40 @@ article[role="main"] aside.sidebar > :not(.sidebar-title) {
     min-width: 0;
   }
 }
+
+/* Display formulas. Furo puts the equation number on top of the formula,
+   so a wide formula runs under it. Here the formula keeps clear of the
+   number: on a wide screen by the same space on both sides, so it stays
+   centred, on a narrow one at the right only. MathJax breaks a formula
+   that is wider than the space left (displayOverflow in conf.py); one that
+   cannot be broken, such as a matrix, scrolls sideways. */
+article[role="main"] div.math:has(> span.eqno) {
+  padding: 0 3rem;
+}
+article[role="main"] div.math span.eqno {
+  right: 0;
+}
+@media (max-width: 46em) {
+  article[role="main"] div.math:has(> span.eqno) {
+    padding: 0 2.5rem 0 0;
+  }
+}
+article[role="main"] div.math > mjx-container[display] {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Introduction of a page (``.. container:: credit``): grey text with a
+   line on its left. */
+article[role="main"] div.credit {
+  margin: 0.75rem 0 1.5rem;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  border-left: 3px solid var(--color-background-border);
+  color: var(--color-foreground-secondary);
+}
+article[role="main"] div.credit > :first-child {
+  margin-top: 0;
+}
+article[role="main"] div.credit > :last-child {
+  margin-bottom: 0;
+}
