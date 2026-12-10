@@ -87,52 +87,8 @@ The method rests on three changes to the problem:
 Method
 ------
 
-Notation
-~~~~~~~~
-
-.. list-table::
-   :header-rows: 1
-   :widths: 22 78
-
-   * - Symbol
-     - Meaning
-   * - :math:`K`
-     - Number of action phases in a plan. It is fixed before planning.
-   * - :math:`T`
-     - Number of simulation timesteps in each phase.
-   * - :math:`\mathcal{Z}`, :math:`m`
-     - The set of symbolic actions and its size. For block pushing,
-       :math:`m = 4` (north, east, south, west).
-   * - :math:`z_k`
-     - The action in phase :math:`k`, written as a one-hot vector.
-   * - :math:`a_k \in \mathbb{R}^m`
-     - Relaxed action: :math:`m` unconstrained real numbers standing in for
-       :math:`z_k`.
-   * - :math:`\tilde{z}_k`
-     - :math:`\operatorname{softmax}(a_k)`, the smooth version of :math:`z_k`.
-   * - :math:`u_{0:KT-1}`
-     - Controls at every timestep.
-   * - :math:`g_k`
-     - Goal pose at the end of phase :math:`k`, used in place of the controls
-       when motion primitives are used.
-   * - :math:`x_{0:KT}`
-     - Simulated states. :math:`x_0` is given; the rest come from the
-       simulator.
-   * - :math:`\theta`
-     - One particle, which is one complete candidate plan:
-       :math:`[a_{1:K}, u_{0:KT-1}]` or :math:`[a_{1:K}, g_{1:K}]`.
-   * - :math:`n`
-     - Number of particles. The experiments use 700 to 1300.
-   * - :math:`C(\theta)`
-     - Cost of a plan. Lower is better.
-   * - :math:`O`
-     - A binary variable. :math:`O = 1` means "this plan is optimal".
-   * - :math:`\rho`
-     - The continuous surrogate distribution that SVGD actually samples.
-   * - :math:`k(\theta, \theta')`
-     - Kernel: a similarity score between two particles.
-   * - :math:`\epsilon`
-     - Step size.
+Each symbol has a footnote where it first appears, and the footnotes are
+listed at the end of that step. Hover over a mark to read the note.
 
 Step 1: planning as sampling
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -152,15 +108,20 @@ The paper asks for samples from
    p(z_{1:K}, u_{0:KT-1} \mid O = 1).
 
 Read it as: given that a plan is optimal, which plans is it likely to be?
-The "evidence" here is the statement :math:`O = 1`. Writing the whole plan as
-:math:`\theta` and applying Bayes' rule,
+A plan has :math:`K` [#k]_ phases of :math:`T` [#t]_ timesteps each. It is
+the actions :math:`z_{1:K}` [#z]_ together with the controls
+:math:`u_{0:KT-1}` [#u]_. The "evidence" here is the statement :math:`O = 1`
+[#o]_. Writing the whole plan as :math:`\theta` [#theta]_ and applying Bayes'
+rule,
 
 .. math::
    :label: stamp-bayes
 
    p(\theta \mid O = 1) \;\propto\; p(O = 1 \mid \theta)\, p(\theta).
 
-The likelihood is chosen so that cheaper plans are more likely to be optimal:
+The likelihood is chosen so that cheaper plans are more likely to be optimal.
+The cost :math:`C` [#c]_ is computed from the plan and from the simulated
+states :math:`x_{0:KT}` [#x]_:
 
 .. math::
    :label: stamp-likelihood
@@ -206,6 +167,21 @@ the cost. A plan that minimises the cost is a peak of this distribution, and
 a problem with several good plans gives a distribution with several peaks.
 Sampling from the distribution is how STAMP expects to find more than one.
 
+.. [#k] :math:`K`: the number of action phases in a plan. It is fixed before
+   planning.
+.. [#t] :math:`T`: the number of simulation timesteps in each phase.
+.. [#z] :math:`z_k`: the symbolic action in phase :math:`k`, written as a
+   one-hot vector. :math:`z_{1:K}` is the whole task plan.
+.. [#u] :math:`u_{0:KT-1}`: the controls at every timestep.
+.. [#o] :math:`O`: a binary variable. :math:`O = 1` means "this plan is
+   optimal".
+.. [#theta] :math:`\theta`: one complete candidate plan. Later it is one
+   particle: :math:`[a_{1:K}, u_{0:KT-1}]`, or :math:`[a_{1:K}, g_{1:K}]`
+   with motion primitives.
+.. [#c] :math:`C(\theta)`: the cost of a plan. Lower is better.
+.. [#x] :math:`x_{0:KT}`: the simulated states. :math:`x_0` is given; the
+   rest come from the simulator.
+
 Step 2: SVGD, the sampler
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -223,9 +199,10 @@ Step 2: SVGD, the sampler
    :math:`h` sets what counts as close.
 
 Stein variational gradient descent (Liu and Wang, 2016) takes :math:`n`
-particles :math:`\theta_1, \dots, \theta_n`, started at random, and moves
-them until they are spread out like samples from a target distribution
-:math:`p`. One step updates every particle by
+[#n]_ particles :math:`\theta_1, \dots, \theta_n` [#theta]_, started at
+random, and moves them until they are spread out like samples from a target
+distribution :math:`p`. One step updates every particle, using a kernel
+:math:`k` [#kern]_ and a step size :math:`\epsilon` [#eps]_, by
 
 .. math::
    :label: stamp-svgd
@@ -323,6 +300,11 @@ simulated states, so the simulator has to be differentiable. It also needs
 :math:`\theta` to be continuous, which a symbolic action is not. Step 3
 deals with that.
 
+.. [#n] :math:`n`: the number of particles. The experiments use 700 to 1300.
+.. [#kern] :math:`k(\theta, \theta')`: the kernel, a similarity score
+   between two particles.
+.. [#eps] :math:`\epsilon`: the step size.
+
 Step 3: making the discrete choice continuous
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -342,12 +324,14 @@ construction encodes the actions as vectors, relaxes them, checks that the
 relaxation treats every action equally, and then builds the distribution to
 sample.
 
-To encode, each of the :math:`m` actions becomes a one-hot vector, so
-:math:`\mathcal{Z} = \{e_1, \dots, e_m\}`, and a task plan :math:`z_{1:K}` is
-a stack of :math:`K` one-hot vectors.
+To encode, each of the :math:`m` [#m]_ actions becomes a one-hot vector, so
+:math:`\mathcal{Z} = \{e_1, \dots, e_m\}` [#zset]_, and a task plan
+:math:`z_{1:K}` [#z]_ is a stack of :math:`K` [#k]_ one-hot vectors.
 
 To relax, replace each :math:`z_k` by an unconstrained vector :math:`a_k \in
-\mathbb{R}^m`. Two maps connect :math:`a` back to actions:
+\mathbb{R}^m` [#a]_. Two maps connect :math:`a` back to actions, a hard one
+that gives :math:`z` and a smooth one that gives :math:`\tilde{z}`
+[#ztilde]_:
 
 .. math::
    :label: stamp-gamma
@@ -389,7 +373,7 @@ can tell :math:`a_k` which way to move
    makes the same split with a smooth transition.
 
 Next comes the fairness check. Han et al.'s construction needs a base
-distribution :math:`p_0` over :math:`a` that :math:`\Gamma` divides into
+distribution :math:`p_0` [#p0]_ over :math:`a` that :math:`\Gamma` divides into
 parts of equal probability, one part per discrete value. The paper takes
 :math:`p_0` uniform on the box :math:`[-u, u]^{mK}` and proves the split is
 even in its Appendix A. For one phase (:math:`K = 1`) the claim is that, for
@@ -470,7 +454,8 @@ and counting where the largest entry falls:
    * - 4
      - 0.250, 0.249, 0.250, 0.251
 
-With the split confirmed, the surrogate distribution that SVGD samples is
+With the split confirmed, the surrogate distribution :math:`\rho` [#rho]_
+that SVGD samples is
 
 .. math::
    :label: stamp-surrogate
@@ -539,6 +524,18 @@ this on examples of this form. The general justification is in Han et al.
 (2020), where the weights correct for the gap between the surrogate and the
 true discrete distribution.
 
+.. [#m] :math:`m`: the number of symbolic actions. For block pushing,
+   :math:`m = 4` (north, east, south, west).
+.. [#zset] :math:`\mathcal{Z}`: the set of symbolic actions.
+.. [#a] :math:`a_k`: the relaxed action of phase :math:`k`: :math:`m`
+   unconstrained real numbers that stand in for :math:`z_k`.
+.. [#ztilde] :math:`\tilde{z}_k`: :math:`\operatorname{softmax}(a_k)`, the
+   smooth version of :math:`z_k`.
+.. [#p0] :math:`p_0`: the base distribution over the relaxed actions. The
+   paper takes it uniform on the box :math:`[-u, u]^{mK}`.
+.. [#rho] :math:`\rho`: the continuous surrogate distribution that SVGD
+   actually samples.
+
 Step 4: fewer numbers per plan with motion primitives
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -549,9 +546,10 @@ Step 4: fewer numbers per plan with motion primitives
    goal and it produces a whole trajectory in the style of the
    demonstrations it was trained on.
 
-A particle :math:`[a_{1:K}, u_{0:KT-1}]` holds one control for every
+A particle :math:`[a_{1:K}, u_{0:KT-1}]` [#theta]_ holds one control for every
 timestep, which is a lot of dimensions. The paper's alternative is to let the
-particle hold a goal pose per phase, :math:`\theta = [a_{1:K}, g_{1:K}]`, and
+particle hold a goal pose :math:`g_k` [#g]_ per phase, :math:`\theta =
+[a_{1:K}, g_{1:K}]`, and
 let a pretrained motion primitive fill in the trajectory from each goal. A
 tracking controller turns the trajectory into controls. The primitives are
 trained offline from demonstrations, one bank per action.
@@ -586,6 +584,9 @@ multiplied by :math:`s`, so they fade out and leave a damped spring that
 settles at :math:`g`. The goal :math:`g` enters these equations smoothly, so
 gradients can pass from the cost back to :math:`g`.
 
+.. [#g] :math:`g_k`: the goal pose at the end of phase :math:`k`. With motion
+   primitives it replaces the controls of that phase in the particle.
+
 Step 5: the algorithm
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -619,7 +620,7 @@ The second phase exists because of the repulsion term. It keeps particles
 spread around each optimum, which is what sampling should do, but it also
 holds them slightly away from the optimum itself. Once SVGD has distributed
 the particles over the good regions, the algorithm switches to plain gradient
-steps on :math:`\log \rho`, with no interaction between particles, and each
+steps on :math:`\log \rho` [#rho]_, with no interaction between particles, and each
 particle climbs to its nearest optimum.
 
 :numref:`stamp-fig-toy` runs this recipe on a small problem made up for these
@@ -696,7 +697,7 @@ Step 6: writing the cost for a real problem
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The algorithm is generic. The work in applying it is writing a cost
-:math:`C(\theta)` that is differentiable and whose minima are valid plans.
+:math:`C(\theta)` [#c]_ that is differentiable and whose minima are valid plans.
 The paper's three examples each handle the discrete part differently.
 
 Billiards
@@ -772,9 +773,9 @@ velocities.
 Block pushing
 ^^^^^^^^^^^^^
 
-The task plan is which side of the block to push in each of :math:`K` pushes.
-A particle is :math:`\theta = [a_1, \dots, a_K, g_1, \dots, g_K]` with
-:math:`a_k \in \mathbb{R}^4` and a goal pose :math:`g_k = (g_k^x, g_k^y,
+The task plan is which side of the block to push in each of :math:`K` [#k]_
+pushes. A particle is :math:`\theta = [a_1, \dots, a_K, g_1, \dots, g_K]`
+[#theta]_ with :math:`a_k \in \mathbb{R}^4` [#a]_ and a goal pose [#g]_ :math:`g_k = (g_k^x, g_k^y,
 g_k^\phi)` after each push. The cost is
 
 .. math::
@@ -857,7 +858,7 @@ total cost is
 
    C(\theta) = \sum_{k=1}^{K} \Bigl( \tilde{z}_k \cdot \mathbf{L}_z(x_{(k-1)T+1:kT}) + L_\text{target}(x_{kT}) \Bigr).
 
-The dot product :math:`\tilde{z}_k \cdot \mathbf{L}_z` is where the relaxed
+The dot product :math:`\tilde{z}_k \cdot \mathbf{L}_z` [#ztilde]_ is where the relaxed
 action meets the logic. If :math:`\tilde{z}_k` were one-hot, the dot product
 would select the loss of the one chosen action. With softmax weights it is a
 blend, and its gradient with respect to :math:`a_k` shifts weight towards the
