@@ -124,8 +124,12 @@ article[role="main"] aside.sidebar > :not(.sidebar-title) {
 @media (min-width: 63em) {
   .sidebar-drawer {
     position: relative;
+    /* Furo pads the drawer so the page is centred as a whole, which leaves
+       an empty band left of the navigation. Keep the drawer exactly as wide
+       as the navigation, so it sits at the window's left edge. */
+    flex: 0 0 var(--nav-width);
     min-width: var(--nav-width);
-    width: calc(50% - 41em + var(--nav-width));
+    width: var(--nav-width);
   }
   .sidebar-container {
     width: var(--nav-width);
@@ -157,6 +161,7 @@ article[role="main"] aside.sidebar > :not(.sidebar-title) {
 @media (min-width: 63em) {
   .main {
     min-width: 0;
+    justify-content: center;
   }
   .content {
     flex: 0 1 46em;
