@@ -5,7 +5,6 @@ DINOv2: Learning Robust Visual Features without Supervision
 :Year: 2023
 :Link: https://arxiv.org/abs/2304.07193
 :Code: https://github.com/facebookresearch/dinov2
-:Read: 2026-12-09
 
 TL;DR
 -----

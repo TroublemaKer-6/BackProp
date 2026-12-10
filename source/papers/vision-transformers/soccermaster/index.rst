@@ -4,7 +4,6 @@ SoccerMaster
 :Authors: Haolin Yang, Jiayuan Rao, Haoning Wu, Weidi Xie
 :Year: 2025
 :Link: https://arxiv.org/abs/2512.11016
-:Read: 2026-12-10
 
 TL;DR
 -----

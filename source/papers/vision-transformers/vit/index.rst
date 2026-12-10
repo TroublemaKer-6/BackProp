@@ -5,7 +5,6 @@ An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale
 :Year: 2021 (ICLR; on arXiv since October 2020)
 :Link: https://arxiv.org/abs/2010.11929
 :Code: https://github.com/google-research/vision_transformer
-:Read: 2026-12-08
 
 TL;DR
 -----

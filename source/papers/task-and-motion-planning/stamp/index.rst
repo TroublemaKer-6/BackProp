@@ -5,7 +5,6 @@ STAMP: Differentiable Task and Motion Planning via Stein Variational Gradient De
 :Year: 2023
 :Link: https://arxiv.org/abs/2310.01775
 :Project page: https://rvl.cs.toronto.edu/stamp
-:Read: 2026-11-26
 
 TL;DR
 -----

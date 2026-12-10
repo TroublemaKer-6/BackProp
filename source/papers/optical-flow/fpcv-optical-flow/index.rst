@@ -1,13 +1,11 @@
-Optical flow (First Principles of Computer Vision)
-==================================================
+Optical flow
+============
 
-:Authors: Shree K. Nayar
-:Year: 2025
-:Link: https://www.youtube.com/playlist?list=PL2zRqk16wsdoYzrWStffqBAoUY8XdvatV
-:Read: 2026-12-10
-
-This page is not about one paper. It follows the six optical flow lectures
-of the series *First Principles of Computer Vision* (Columbia University).
+Optical flow is a method of computer vision, not one paper. This page
+explains it in the order of the six optical flow lectures of the series
+*First Principles of Computer Vision* by Shree K. Nayar, Columbia
+University
+(`playlist <https://www.youtube.com/playlist?list=PL2zRqk16wsdoYzrWStffqBAoUY8XdvatV>`__).
 
 **What did I read?** I could not get the transcripts of the videos. I read
 the monograph that goes with the lectures, *Optical Flow*, FPCV-4-3, April
@@ -16,8 +14,8 @@ It contains the slides of the six lectures and the text that explains
 them. Each step below gives the link to its lecture. All figures on this
 page are my own toy drawings. They are not the slides.
 
-TL;DR
------
+In short
+--------
 
 When the camera or the scene moves, each point of the image moves. The
 true motion of the image points is the *motion field*. We cannot measure
@@ -35,8 +33,8 @@ gradients in more than one direction. For large motions, the method starts
 on a small copy of the images, where the motion is less than one pixel,
 and then refines the flow on larger and larger copies.
 
-Problem
--------
+What we want
+------------
 
 Two frames of a video are taken a short time apart. For each pixel of the
 first frame, we want a vector that says where its brightness pattern is in
@@ -61,20 +59,14 @@ The lectures name two difficulties.
 2. The equation that the method uses is correct only for small motions
    (Step 7).
 
-Key idea
---------
-
-Write down what stays the same when a point moves: its brightness. Make
+The plan is this. Write down what stays the same when a point moves: its brightness. Make
 this statement linear with a first-order approximation. The result is one
 equation for each pixel. Then add the equations of the neighbour pixels to
 get enough equations, and use a resolution pyramid to make all motions
 small.
 
-Method
-------
-
 Step 1: the motion field
-~~~~~~~~~~~~~~~~~~~~~~~~
+------------------------
 
 Lecture: `Motion Field and Optical Flow <https://www.youtube.com/watch?v=fLzhaY90ym4>`__.
 
@@ -137,7 +129,7 @@ towards the camera moves away from the centre of the image.
    optical axis.
 
 Step 2: optical flow, and when it is not the motion field
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+---------------------------------------------------------
 
 Lecture: `Motion Field and Optical Flow <https://www.youtube.com/watch?v=fLzhaY90ym4>`__.
 
@@ -179,7 +171,7 @@ For the remaining steps, we accept that optical flow is what we can get
 and we look for a method to calculate it.
 
 Step 3: the optical flow constraint equation
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--------------------------------------------
 
 Lecture: `Optical Flow Constraint Equation <https://www.youtube.com/watch?v=IjPLZ3hjU1A>`__.
 
@@ -291,7 +283,7 @@ directions.
    of a pixel.
 
 Step 4: one equation, two unknowns
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+----------------------------------
 
 Lecture: `Optical Flow Constraint Equation <https://www.youtube.com/watch?v=IjPLZ3hjU1A>`__.
 
@@ -352,7 +344,7 @@ normal flow."
    normal flow.
 
 Step 5: the Lucas-Kanade method
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-------------------------------
 
 Lecture: `Lucas-Kanade Method <https://www.youtube.com/watch?v=6wMoHgpVUn8>`__.
 
@@ -429,7 +421,7 @@ derivative is only in :math:`A^T B`.
    all pixels of the window. :math:`A^T`: the transpose of :math:`A`.
 
 Step 6: when does it work?
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+--------------------------
 
 Lecture: `Lucas-Kanade Method <https://www.youtube.com/watch?v=6wMoHgpVUn8>`__.
 
@@ -509,7 +501,7 @@ its content."
    lectures do not give a value for it.
 
 Step 7: large motion, from coarse to fine
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-----------------------------------------
 
 Lecture: `Coarse-to-Fine Flow Estimation <https://www.youtube.com/watch?v=VSSyPskheaE>`__.
 
@@ -590,7 +582,7 @@ are my numbers on a toy, not results from the lectures.
    wall is wrong (see my notes at the end).
 
 Step 8: the other approach, template matching
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+---------------------------------------------
 
 Lecture: `Coarse-to-Fine Flow Estimation <https://www.youtube.com/watch?v=VSSyPskheaE>`__.
 
@@ -628,7 +620,7 @@ positions along the edge.
    :math:`t + \delta t` in which we look for the template.
 
 A minimal implementation
-~~~~~~~~~~~~~~~~~~~~~~~~
+------------------------
 
 This is my code for Steps 3, 5, 6 and 7. It is not from the lectures. It
 needs only numpy and scipy, and it made :numref:`coarse-to-fine` and
@@ -645,15 +637,12 @@ For a true motion of 0.5 pixels, one level gives 0.48 and the pyramid
 gives 0.50. For a true motion of 6 pixels, one level gives 0.81 and the
 pyramid gives 5.99.
 
-Results
--------
-
 The lectures do not give tables of measured accuracy. The monograph says
 that examples of computed flow "can be seen in the online video lecture";
 I did not see them. The numbers on this page are from my toy scenes only.
 
 Applications
-~~~~~~~~~~~~
+------------
 
 Lecture: `Applications of Optical Flow <https://www.youtube.com/watch?v=_6OJcLGuRQw>`__.
 
@@ -687,8 +676,8 @@ Lecture: `Applications of Optical Flow <https://www.youtube.com/watch?v=_6OJcLGu
      - The flow of points on a face shows when a person blinks and how
        the lips move, and helps to recognize the expression.
 
-Limitations and open questions
-------------------------------
+Limits and open questions
+-------------------------
 
 Stated in the lectures
 ~~~~~~~~~~~~~~~~~~~~~~

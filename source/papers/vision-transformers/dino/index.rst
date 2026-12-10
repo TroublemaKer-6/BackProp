@@ -5,7 +5,6 @@ DINO: Emerging Properties in Self-Supervised Vision Transformers
 :Year: 2021 (ICCV; on arXiv since April 2021)
 :Link: https://arxiv.org/abs/2104.14294
 :Code: https://github.com/facebookresearch/dino
-:Read: 2026-12-09
 
 TL;DR
 -----

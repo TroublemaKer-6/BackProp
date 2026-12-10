@@ -9,7 +9,6 @@ Example:
 import argparse
 import re
 import sys
-from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,7 +32,6 @@ PAPER_INDEX = """{title}
 :Authors: {authors}
 :Year: {year}
 :Link: {url}
-:Read: {read}
 
 TL;DR
 -----
@@ -90,7 +88,6 @@ def main() -> int:
             authors=args.authors,
             year=args.year,
             url=args.url,
-            read=date.today().isoformat(),
         )
     )
     (paper_dir / "figures").mkdir()

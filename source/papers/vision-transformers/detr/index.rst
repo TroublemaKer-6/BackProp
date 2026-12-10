@@ -4,7 +4,6 @@ DETR
 :Authors: Nicolas Carion, Francisco Massa, Gabriel Synnaeve, Nicolas Usunier, Alexander Kirillov, Sergey Zagoruyko
 :Year: 2020
 :Link: https://arxiv.org/abs/2005.12872
-:Read: 2026-12-10
 
 TL;DR
 -----
