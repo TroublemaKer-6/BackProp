@@ -120,7 +120,7 @@ towards the camera moves away from the centre of the image.
    :math:`\mathbf{v}_o`. The far point is at two times the depth of the
    near point, so its image velocity :math:`\mathbf{v}_i` is half as
    long. I drew the image plane in front of the pinhole, which agrees
-   with :eq:`of-projection` (see my notes at the end).
+   with :eq:`of-projection`.
 
 .. [#ro] :math:`\mathbf{r}_o`: vector from the pinhole to the scene point
    ("o" for object). :math:`\mathbf{r}_i`: vector from the pinhole to the
@@ -579,7 +579,7 @@ are my numbers on a toy, not results from the lectures.
    pixels, frame of 256 x 256 pixels, window of 9 x 9 pixels). One level:
    the wall is correct, the tree is not. Pyramid of four levels: the tree
    is correct. Around the tree there is a border where the flow of the
-   wall is wrong (see my notes at the end).
+   wall is wrong.
 
 Step 8: the other approach, template matching
 ---------------------------------------------
@@ -675,61 +675,3 @@ Lecture: `Applications of Optical Flow <https://www.youtube.com/watch?v=_6OJcLGu
    * - Face tracking
      - The flow of points on a face shows when a person blinks and how
        the lips move, and helps to recognize the expression.
-
-Limits and open questions
--------------------------
-
-Stated in the lectures
-~~~~~~~~~~~~~~~~~~~~~~
-
-- Optical flow is not always the motion field (Step 2).
-- One pixel gives only the normal flow (Step 4).
-- Lucas-Kanade is not reliable in smooth regions and on edges (Step 6).
-- The constraint equation is not valid for large motions. The pyramid is
-  the answer to this (Step 7).
-- Template matching is slow for a large search window and can give
-  mismatches (Step 8).
-
-My own notes from reading
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-- **Source.** I read the monograph, not the video transcripts. If a video
-  says more than its slides and the monograph text, that part is not on
-  this page.
-- **Sign in the projection equation.** The slide draws the sensor behind
-  the pinhole, where the image is upside down. Equation
-  :eq:`of-projection` has no minus sign. I read it as the usual
-  simplification with the image plane in front of the pinhole, and I drew
-  :numref:`motion-field` in that way. This is my reading.
-- **Sign of the normal flow.** The slide gives the normal flow vector as
-  :math:`\frac{|I_t|}{I_x^2 + I_y^2} (I_x, I_y)`. From
-  :eq:`of-constraint`, the point of the line nearest to the origin is
-  :math:`\frac{-I_t}{I_x^2 + I_y^2} (I_x, I_y)` (my derivation). The two
-  agree when :math:`I_t` is negative. When :math:`I_t` is positive, the
-  normal flow points against the gradient. The length in :eq:`of-normal`
-  is correct in both cases.
-- **Ellipse and eigenvalues.** The monograph says that the two axes of
-  the fitted ellipse "correspond to" the eigenvalues. :math:`A^T A`
-  contains sums of squares, so for a usual ellipse fit the axis lengths
-  go with the square roots of the eigenvalues (my calculation). The three
-  cases stay the same.
-- **Motion boundaries.** Assumption 3 is false for a window that contains
-  both the tree and the wall. In :numref:`large-motion`, the pyramid
-  result has a border around the tree where the wall gets a flow that is
-  too large. On the wall, the mean error of :math:`u` is 0.85 pixels but
-  the median is 0.12 pixels, so the error is in this border and not on
-  all of the wall. Part of the border is also wall that the tree covers
-  in the second frame; no method can find a match for it. The lectures do
-  not discuss this case in the monograph text.
-- **Flow at rejected windows.** The lectures say when a window is not
-  reliable. They do not say what flow to give to such a pixel. My code
-  gives zero.
-- **How many levels?** The rule in the lectures is that the motion at the
-  lowest resolution must be not more than 1 pixel. But the largest motion
-  is not known before the flow is calculated, so the number of levels is
-  a choice. Also, at the lowest resolution a small object can become
-  smaller than the window; then its motion can be lost.
-- **Other methods.** The reference list of the monograph has other
-  methods (Horn and Schunck 1981, Black and Anandan 1993, Brox et al.
-  2004). These six lectures explain only Lucas-Kanade and template
-  matching.
