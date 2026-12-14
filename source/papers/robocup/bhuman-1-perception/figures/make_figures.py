@@ -280,11 +280,11 @@ def fig_projection(sc):
 
 # ---------------------------------------------------------------- 4. field boundary
 def fig_camera_chain():
-    """The chain ground -> torso -> neck -> head joints -> camera, with the T1 dimensions."""
+    """The chain ground -> torso -> neck -> head joints -> camera, with the K1 dimensions."""
     from matplotlib.patches import Arc
     BODY = "#c9ccd3"
-    neck_len, cam_off = 420.35, np.array([42.9, 121.4])   # T1 robotDimensions.cfg
-    hip_h = 558.0                                          # T1 leg lengths, standing
+    neck_off, cam_off = np.array([5.6, 324.9]), np.array([60.1, 92.8])   # K1 robotDimensions.cfg (forward, up)
+    hip_h = 474.7                                          # K1 leg lengths, standing
     th_t, th_p = np.deg2rad(14), np.deg2rad(26)            # torso lean and head pitch, for the drawing
 
     def ax_x(th):
@@ -303,7 +303,7 @@ def fig_camera_chain():
     a = fig.add_subplot(gs[:, 0])
     G = np.array([0.0, 0.0])
     H = np.array([-25.0, hip_h])
-    N = H + neck_len * ax_z(th_t)
+    N = H + neck_off[0] * ax_x(th_t) + neck_off[1] * ax_z(th_t)
     th_c = th_t + th_p
     C = N + cam_off[0] * ax_x(th_c) + cam_off[1] * ax_z(th_c)
     a.add_patch(Rectangle((-600, -150), 2600, 150, color=GRASS))
@@ -349,8 +349,8 @@ def fig_camera_chain():
     a.text(440, 470, "$t$", color=INK, fontsize=14, ha="left", va="center")
     q = C + 170 * ax_x(th_c) + 55 * ax_z(th_c)
     a.text(q[0], q[1], "$R$", color=INK, fontsize=14, ha="left", va="bottom")
-    a.set_xlim(-560, 1060)
-    a.set_ylim(-150, 1400)
+    a.set_xlim(-440, 830)
+    a.set_ylim(-120, 1095)
     a.set_aspect("equal")
     bare(a)
     a.set_title("from the side: four links from the ground to the camera", fontsize=10)

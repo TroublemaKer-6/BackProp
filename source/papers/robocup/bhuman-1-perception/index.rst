@@ -16,25 +16,25 @@ B-Human 1: perception
    **What did I read?** The source code of the B-Human code release 2026
    (`repository <https://github.com/bhuman/BHumanCodeRelease>`__, tag
    ``coderelease2026``) and the perception pages of the team's documentation
-   (`docs.b-human.de <https://docs.b-human.de/coderelease2026/>`__). Each step
-   names the file that it comes from. All numbers are from the code or from
-   the configuration files. Where the documentation and the code do not agree,
-   I describe the code and say so; there is a list near the end of the page.
+   (`docs.b-human.de <https://docs.b-human.de/coderelease2026/>`__). Each
+   section names its source file, and all numbers are from the code or from
+   the configuration files. Where the documentation and the code do not
+   agree, I describe the code; a list is near the end of the page.
 
-   **What are the figures?** All figures are my own drawings. They are
-   computed by a small Python port (:download:`bhuman_toy.py <../bhuman_toy.py>`)
-   on images that a toy camera renders: an ideal pinhole camera over a flat
-   field with mown stripes, uneven light and a little noise. The port follows
-   the order of the B-Human modules, but each part is much shorter than the
-   module that it stands for, and it contains no neural network. Each step
-   says what the toy leaves out. So the figures show how the method works.
-   They do not show how well it works on a real robot.
+   **What are the figures?** My own drawings, computed by a small Python
+   port (:download:`bhuman_toy.py <../bhuman_toy.py>`) on images from a toy
+   camera: an ideal pinhole camera over a flat field with mown stripes,
+   uneven light and a little noise. The port is much shorter than the
+   modules it stands for and contains no neural network. So the figures
+   show how the method works, and they cannot show how well it works on a
+   real robot. The toy camera has 640 × 480 pixels and a focal length of
+   387 pixels, so the pixel numbers in the figures are not those of the
+   K1.
 
-   **What are the code blocks?** Each step shows the piece of the B-Human
-   source that does the work, and then reads it part by part. The excerpts are
-   copied from the release (Copyright (c) 2026 B-Human, see ``License.md`` in the
-   repository). Lines that I left out are marked with ``// ...``; these are
-   mostly debug drawings. The caption gives the file and the first line.
+   **What are the code blocks?** Excerpts from the release (Copyright (c)
+   2026 B-Human, see ``License.md`` in the repository). The caption gives
+   the file and the first line, ``// ...`` marks lines that I left out, and
+   comments that start with ``//>`` are mine.
 
    .. [#bhcode] B-Human code release 2026, tag ``coderelease2026``:
       https://github.com/bhuman/BHumanCodeRelease
@@ -46,18 +46,18 @@ In short
 --------
 
 The software uses one camera image and looks at the field from about one
-metre above the ground. Most of the image is green carpet. The things that matter are
-white and thin. So B-Human does not look at every pixel. It lays a grid of
-*scan lines* over the image, cuts each scan line into pieces of one colour,
-and keeps the white pieces that have green on both sides. The middle of
-such a piece is a *line spot*.
+metre above the ground. Most of the image is green carpet. The things that
+matter are white and thin. So B-Human does not look at every pixel. It lays
+a grid of *scan lines* over the image, cuts each scan line into pieces of
+one colour, and keeps the white pieces that have green on both sides. The
+middle of such a piece is a *line spot*.
 
-Then the important step: each spot is moved from the image to the ground.
-The robot knows where its camera is, so each pixel below the horizon is one
-point on the floor, in millimetres. On the ground a field line is straight
-and 50 mm wide, and the centre circle is a circle with a radius of 1475 mm,
-no matter from where the robot looks. So the spots are grouped into
-straight lines and into one circle *on the ground*.
+Each spot is then moved from the image to the ground. The robot knows
+where its camera is, so each pixel below the horizon is one point on the
+floor, in millimetres. On the ground a field line is straight and 50 mm
+wide, and the centre circle is a circle with a radius of 1475 mm, no matter
+from where the robot looks. So the spots are grouped into straight lines
+and into one circle *on the ground*.
 
 Two neural networks look at small image patches, to name line crossings
 and to confirm the penalty mark. A third, larger network finds the ball
@@ -74,35 +74,42 @@ that says how sure the robot is about its position.
    scan lines, light blue from horizontal ones. 5: the ground from above,
    robot at the bottom. My drawing.
 
+The page has five parts.
+
+1. :ref:`From a pixel to the ground <bhper-ground>` comes first, because
+   every later part uses it.
+2. :ref:`From the image to line spots <bhper-image>` is panels 2 to 4 of
+   the figure.
+3. :ref:`From spots to lines and a circle <bhper-shapes>` is panels 5
+   and 6. The two fits have their own sections there.
+4. :ref:`Landmarks <bhper-landmarks>` are the crossings, the circle with
+   the halfway line, and the penalty mark.
+5. :ref:`The ball and the other robots <bhper-detector>` come from one
+   network that reads the whole image, without scan lines.
+
 The robot and its camera
 ------------------------
 
-The release is for two humanoid robots of the company Booster, the K1 and
-the T1. Earlier releases were for the NAO robot, which has much less
-computing power; many things on this page are simpler or use larger
-networks than in the NAO releases. The NAO has an upper and a lower camera
-that look at different areas, and B-Human used both. On the Booster robots
-the code uses one image stream.
+The release is for two humanoid robots of the company Booster. This page
+gives the numbers of the smaller one, the K1. Earlier releases were for
+the NAO robot, which has much less computing power, so many things on
+this page are simpler or use larger networks than in the NAO releases.
+The NAO also has two cameras that look at different areas, and B-Human
+used both. On the Booster robots the code uses one image stream.
 
-- **T1:** 640 × 480 pixels, 60 images per second. The configured opening
-  angle is 79.2° × 63.6°, which gives a focal length of about 387 pixels
-  [#f]_. The camera is a RealSense depth camera, but only its colour image
-  is used. ``RealSenseProvider.cpp`` also starts the depth stream; the
-  comment in the code says that this is only to stop the camera from
-  restarting.
-- **K1:** 544 × 448 pixels, 60 images per second. The intrinsics in the
-  configuration are replaced at run time by values from the camera
-  service, so I cannot give the real focal length. The K1 has two cameras,
-  a left and a right one, and the camera service sends both images.
-  B-Human takes only the left one (``channel = 0`` in
-  ``x5CameraProvider.cfg``) and drops the other.
+The camera of the K1 gives 544 × 448 pixels, 60 images per second. The
+configured opening angle is 105° × 94°, which would be a focal length of
+about 209 pixels [#f]_. But the camera service replaces the intrinsics at
+run time, so I cannot give the real focal length. The service sends the
+images of a left and a right camera, and B-Human takes only the left one
+(``channel = 0`` in ``x5CameraProvider.cfg``).
 
-**Why is the second camera of the K1 not used?** The method on this page
-does not need it. Two cameras give depth by comparing the two images. Here
-the distance comes from one image and the known pose of the camera
-(Step 2), because everything of interest lies on the ground or at a known
-height above it. No code in
-the release compares the left and the right image.
+**Why is the second camera of the K1 not used?** The method does not need
+it. Two cameras give depth by comparing their images. Here the distance
+comes from one image and the known pose of the camera
+(:ref:`the next part <bhper-ground>`), because everything of interest lies
+on the ground or at a known height above it. No code in the release
+compares the two images.
 
 The software runs in threads. ``Color`` does everything on this page, once
 for each camera image. ``Cognition`` does the modelling, for example the
@@ -115,183 +122,48 @@ points forward, :math:`y` to the left and :math:`z` up, in millimetres.
 
 .. [#f] For a pinhole camera, :math:`f = \frac{w / 2}{\tan(\alpha / 2)}`
    with the image width :math:`w` in pixels and the horizontal opening
-   angle :math:`\alpha`. Here :math:`320 / \tan(39.6°) = 386.8`.
+   angle :math:`\alpha`. Here :math:`272 / \tan(52.5°) = 208.7`.
 
-Step 1: three images from one
------------------------------
+.. _bhper-ground:
 
-*Files:* ``Src/Modules/Perception/ImagePreprocessors/ECImageProvider.cpp``,
-``RelativeFieldColorsProvider.cpp``.
+From a pixel to the ground
+--------------------------
 
-The camera gives a YUV image: one brightness value :math:`Y` and two colour
-difference values :math:`U` and :math:`V` [#yuv]_. From it the module
-``ECImageProvider`` makes three images of the full size, one byte per
-pixel:
+A camera image holds no distances. The robot gets them from two things it
+knows: where its camera is, and that the things it looks for lie on the
+floor. This part shows how a pixel becomes a point on the ground, where
+the pose of the camera comes from, and how far off the point can be.
 
-- **Y**, the luminance, unchanged.
-- **S**, the saturation: how strong the colour is, compared with the
-  brightness. In the code :math:`S = 256 \cdot \sqrt{2 (u^2 + v^2)} / Y`,
-  cut off at 255, where :math:`u` and :math:`v` are :math:`U` and
-  :math:`V` minus 128.
-- **H**, the hue: the angle of the vector :math:`(u, v)`, scaled so that a
-  full turn is 256. The code uses a fast approximation of the arc tangent.
+.. _bhper-ray-floor:
 
-The whole conversion is written with processor vector instructions and
-works on 16 pixels at a time.
+One ray and the floor
+~~~~~~~~~~~~~~~~~~~~~
 
-.. figure:: figures/yhs.png
-   :name: bhper-fig-yhs
-   :alt: Four versions of the same synthetic camera image side by side. The first is the colour image of a green field with white lines. The second, luminance, is a grey image in which the lines are bright and the field is medium grey with lighter and darker stripes. The third, hue, is drawn with a scale from dark blue for low values to cream for high values: the whole field is one flat light blue, the lines differ only a little, and the wall above is a noisy pale colour. The fourth, saturation, uses the same scale: the field is mid blue, and the lines and the wall are dark blue.
+*File:* ``Src/Tools/Math/Transformation.cpp``.
+
+A pixel gives only a ray. Every point on the ray looks the same in the
+image, so the image alone cannot say how far away the thing is. The robot
+needs one more fact to pick a point on the ray, and here the fact is the
+height: a field line lies *on the floor*, so the point is where the ray
+meets the floor (:numref:`bhper-fig-projection`). This is why lines are
+the main source for localisation.
+
+.. figure:: figures/projection.png
+   :name: bhper-fig-projection
+   :alt: Left, a side view of a stick robot on a strip of grass. A short dark blue bar in front of its head is the image. Two blue rays start at the camera and pass through the bar: one through a low point of the bar that meets the ground near the robot, at a cream point named 1.5 m, and one through a higher point that meets the ground much farther away, at a cream point named 3.5 m. A dashed grey line from the camera, level with the ground, is named horizon, and an arrow named h shows the height of the camera. Right, the synthetic camera image with pale curves drawn on the field, named 1 m, 1.5 m, 2.5 m, 3.5 m, 5 m and 8 m. The curves for near distances are far apart at the bottom of the image, and the curves for far distances are crowded together just below a dashed white horizon line.
    :width: 100%
 
-   The three planes for the toy image; the colours of the H and S panels
-   are only a scale. The hue does not see the mown stripes or the uneven
-   light. The saturation is high on the carpet and near zero on white
-   lines.
+   Left: each pixel is one ray, and the ray meets the ground at one
+   point. Right: the distance on the ground for each pixel of the toy
+   image. The lower half covers the first 2.5 m; the rest of the field
+   is a narrow band below the horizon.
 
-**Why these three?** Each answers one question cheaply. Edges are found in
-Y, because a white line on a green carpet is first of all a jump in
-brightness. Green is decided with H, because the hue of the carpet stays
-the same in light and in shadow. White is decided with S, because white
-and grey have almost no colour.
+The ray needs the direction of the pixel and the pose of the camera.
 
-**No fixed colour table.** Older RoboCup systems had a hand-made table
-that gave a class to each colour value. Here the thresholds are loose, and
-most decisions compare a pixel with *its neighbours*.
-``RelativeFieldColorsProvider`` computes the average luminance and the
-average saturation of the image from every 8th pixel of three rows. The
-configuration (``relativeFieldColorsParameters.cfg``) holds the loose
-limits: the field hue is between 120 and 200, a field pixel has a
-saturation of at least 35 and a luminance of at most 200, a white pixel
-has a saturation of at most 100 and a luminance of at least 90. The test
-that the line detector uses later is relative:
-
-.. math::
-   :label: bhper-white
-
-   \text{white near field} \iff
-   Y \ge \max\!\big(Y_\text{ref} + 15,\; \max(\bar Y, 90)\big)
-   \;\text{ and }\;
-   S \le \min\!\big(S_\text{ref} - 15,\; \min(\bar S, 100)\big).
-
-:math:`Y_\text{ref}` and :math:`S_\text{ref}` are the values of a
-reference pixel that should be carpet, a little beside the tested pixel.
-:math:`\bar Y` and :math:`\bar S` are the image averages. In words: a
-pixel is white if it is clearly brighter and clearly less colourful than
-the carpet next to it.
-
-**The code.** Equation :eq:`bhper-white` is one ``return`` statement.
-
-.. code-block:: cpp
-   :caption: Src/Representations/Perception/ImagePreprocessing/RelativeFieldColors.h, line 57
-
-   bool isWhiteNearField(unsigned char luminance, unsigned char saturation, unsigned char luminanceReference, unsigned char saturationReference) const
-   {
-    return luminance >= std::max<int>(luminanceReference + rfcParameters.minWhiteToFieldLuminanceDifference,
-                                      std::max(averageLuminance, rfcParameters.minWhiteLuminance)) &&
-           saturation <= std::min<int>(saturationReference - rfcParameters.minWhiteToFieldSaturationDifference,
-                                       std::min(averageSaturation, rfcParameters.maxWhiteSaturation));
-   },
-
-- ``luminance`` and ``saturation`` are the Y and S values of the pixel that is tested.
-- ``luminanceReference + ...Difference`` is "brighter than the carpet beside it by 15".
-- The inner ``std::max(averageLuminance, minWhiteLuminance)`` is the absolute floor: at least as bright as the image average and at least 90. The outer ``max`` takes the stricter of the two limits.
-- The second half is the same idea for the saturation, with ``min`` because white must be *less* saturated.
-
-.. [#yuv] The T1 camera gives the format YUYV directly. The K1 camera
-   gives NV12, which is converted to YUYV first. In both formats two
-   neighbouring pixels share one :math:`U` and one :math:`V` value.
-
-Step 2: from a pixel to a point on the ground
----------------------------------------------
-
-*Files:* ``Src/Tools/Math/Transformation.cpp``,
-``Src/Modules/Perception/ImagePreprocessors/CameraMatrixProvider.cpp``,
-``Src/Modules/Sensing/TorsoMatrixProvider/``.
-
-This step is used by almost every later step, so it comes early.
-
-**The camera matrix.** The robot knows the pose of its camera relative to
-the ground point between its feet. The pose is a chain of four links:
-
-.. math::
-   :label: bhper-chain
-
-   T_\text{camera} =
-   \underbrace{T_\text{torso}}_{\text{ground to torso}}
-   \cdot\, t_\text{neck}
-   \cdot \underbrace{R_z(\text{yaw})\, R_y(\text{pitch})}_{\text{head joints}}
-   \cdot\, t_\text{cam} .
-
-The rotation part of the product is :math:`R` and the translation part is
-:math:`t` [#cm]_. A point :math:`q` in camera coordinates is the point
-:math:`R\,q + t` in robot coordinates. The chain also has five small
-correction angles, which are left out here; the
-:doc:`calibration page <../bhuman-3-calibration/index>` explains them and
-shows the code of the product.
-
-.. figure:: figures/camera_chain.png
-   :name: bhper-fig-chain
-   :alt: Three drawings of a pale grey stick robot. Left, from the side: the robot stands on grass, leans forward a little and looks down. A small pair of axes sits on the ground at its foot, named ground. A dark blue arrow named T torso goes from there up to a point at the hip, named torso, which has a pair of axes that lean with the body. A small dark blue arc named IMU marks the lean between a vertical dashed line and the body. A paler blue arrow named t neck goes along the body from the hip to a point named neck. A dark arc named pitch marks the angle between the line of the body and the head. A short dark blue arrow named t cam goes from the neck to a cream point named camera, whose pair of axes is turned down further and is named R. A blue viewing ray leaves the camera along its forward axis towards the ground. A dashed curved arrow named t goes directly from the ground point to the camera. Top right, from above: the shoulders as an ellipse and the head as a lighter ellipse turned to the left. A dark arc named yaw marks the angle between the forward direction of the body and that of the head. A short dark blue arrow goes from the neck point to the camera, and a blue arrow shows the viewing direction. Bottom right, from the side: the legs during a step, one foot on the grass and the other lifted. A long dark blue double arrow shows the height of the hip above the foot on the ground, and a shorter grey double arrow the height above the lifted foot. A dark blue arrow named T torso goes to the hip from a pair of axes on the grass, at the middle between the two feet.
-   :width: 100%
-
-   Left: the four links of :eq:`bhper-chain`, with T1 lengths and
-   made-up angles; the dashed arrow and the camera axes are the result,
-   :math:`t` and :math:`R`. Top right: the head yaw turns the camera
-   about the neck. Bottom right: where the first link comes from.
-
-**From the ground to the torso.** The first link is the *torso matrix*.
-Its tilt comes from the inertial sensor and its height from the legs.
-
-.. code-block:: cpp
-   :caption: Src/Modules/Sensing/TorsoMatrixProvider/TorsoMatrixProvider.cpp, line 12
-
-   void TorsoMatrixProvider::update(TorsoMatrix& torsoMatrix)
-   {
-     const Vector3f axis(theInertialData.angle.x(), theInertialData.angle.y(), 0.0f);
-     const RotationMatrix torsoRotation = Rotation::AngleAxis::unpack(axis);
-
-     // calculate "center of hip" position from left foot
-     const Vector3f fromLeftFoot = -torsoRotation * theRobotModel.soleLeft.translation;
-
-     // calculate "center of hip" position from right foot
-     const Vector3f fromRightFoot = -torsoRotation * theRobotModel.soleRight.translation;
-
-     // and construct the matrix
-     torsoMatrix.translation << 0.5f * (fromLeftFoot.head<2>() + fromRightFoot.head<2>()), std::max(fromLeftFoot.z(), fromRightFoot.z());
-     torsoMatrix.rotation = torsoRotation;
-
-     // valid?
-     torsoMatrix.isValid = true;
-   }
-
-- ``angle.x()`` and ``angle.y()`` are the roll and the tilt of the torso from the inertial sensor. The third number is 0, so the rotation has no turn about the vertical axis. "Forward" on the ground is therefore always the direction in which the torso looks.
-- ``soleLeft`` is the pose of the left sole relative to the torso. It is computed from the measured leg joint angles and the lengths of the leg parts. ``-torsoRotation * ...translation`` turns this around: it is the place of the torso as seen from that sole, with level axes.
-- The height is the larger of the two values. The foot that gives the larger height is the lower foot. In my reading this is the foot that stands on the ground; the code only takes the maximum.
-- The position forward and sideways is the mean of the two values. So the origin of the robot coordinates lies on the ground in the middle between the two feet.
-
-**From the torso to the camera.** The other three links depend only on the
-head. ``RobotCameraMatrixProvider`` takes the measured angles of the two
-head joints and two fixed offsets from the dimensions file of the robot
-(``robotDimensions.cfg``):
-
-- :math:`t_\text{neck}`, from the torso origin to the head yaw joint: 420 mm up for the T1, and 325 mm up and 6 mm forward for the K1.
-- :math:`t_\text{cam}`, from the head pitch joint to the camera: 43 mm forward, 14 mm to the right and 121 mm up for the T1; 60 mm forward, 35 mm to the left and 93 mm up for the K1.
-
-**Why yaw first and pitch second?** The order in the product is the order
-of the joints in the body. The yaw joint is fixed to the torso. The pitch
-joint sits on the part that the yaw joint turns, so its axis turns with
-the yaw.
-
-**Does the height of the camera change?** Yes, and :math:`t` follows it in
-every image. A squat or a step changes :math:`T_\text{torso}`. A head
-pitch moves the camera on a small circle about the neck, because
-:math:`t_\text{cam}` is not zero.
-
-**What is the focal length?** In a pinhole camera, all rays pass through
-one point, and the image lies at the distance :math:`f` from it [#fpic]_.
-The code counts :math:`f` in pixels, so that it can be compared with
-positions in the image.
+**The direction of a pixel.** In a pinhole camera, all rays pass through
+one point, and the image lies at the distance :math:`f` from it, the
+focal length [#fpic]_. The code counts :math:`f` in pixels, so that it can
+be compared with positions in the image.
 
 .. figure:: figures/focal.png
    :name: bhper-fig-focal
@@ -302,6 +174,10 @@ positions in the image.
    the forward direction by an angle with the tangent :math:`(c_x - x) /
    f`. Right: with a larger :math:`f`, the same 640 pixels cover a
    narrower view, so each pixel is a smaller angle.
+
+**The pose of the camera.** The robot knows the position :math:`t` and
+the rotation :math:`R` of its camera in robot coordinates [#cm]_.
+:ref:`The next section <bhper-camera-matrix>` shows where they come from.
 
 **Image to ground.** A pixel :math:`(x, y)` is a direction. Its sideways
 part is the tangent of :numref:`bhper-fig-focal`, which is why the
@@ -335,60 +211,43 @@ example OpenCV, use the camera axes right, down and forward instead, and
 there the same ray is :math:`\big((x - c_x)/f,\ (y - c_y)/f,\ 1\big)`
 with no change of sign.
 
-**The code.**
-
 .. code-block:: cpp
    :caption: Src/Tools/Math/Transformation.cpp, imageToRobot
 
+   //> 1/f. There are two, because f in pixels may differ a little for the width and the height.
    const float xFactor = cameraInfo.focalLengthInv;
    const float yFactor = cameraInfo.focalLengthHeightInv;
+   //> d_cam of the equation.
    const Vector3f vectorToCenter(1.f, (cameraInfo.opticalCenter.x() - x) * xFactor,
                                  (cameraInfo.opticalCenter.y() - y) * yFactor);
+   //> d: the same ray in robot axes.
    const Vector3f vectorToCenterWorld = cameraMatrix.rotation * vectorToCenter;
    //Is the point above the horizon ? - return
    if(vectorToCenterWorld.z() > -5 * yFactor)
      return false;
+   //> a1, a2, a3 is the camera position t; b1, b2, b3 is the direction d.
    const float a1 = cameraMatrix.translation.x();
    const float a2 = cameraMatrix.translation.y();
    const float a3 = cameraMatrix.translation.z();
    const float b1 = vectorToCenterWorld.x();
    const float b2 = vectorToCenterWorld.y();
    const float b3 = vectorToCenterWorld.z();
+   //> The camera height over the downward part of d. Negative, because b3 is negative for a ray that goes down.
    const float f = a3 / b3;
+   //> So this walks forward along the ray, by exactly the length at which the height is zero.
    relativePosition.x() = a1 - f * b1;
    relativePosition.y() = a2 - f * b2;
+   //> Refuses points that are absurdly far away.
    return std::abs(relativePosition.x()) < MAX_DIST_ON_FIELD && std::abs(relativePosition.y()) < MAX_DIST_ON_FIELD;
-
-- ``xFactor`` and ``yFactor`` are :math:`1/f`. There are two because the focal length in pixels may differ a little for the width and the height.
-- ``vectorToCenter`` is :math:`d_\text{cam}` of :eq:`bhper-ray`, and ``vectorToCenterWorld`` is :math:`d`.
-- ``a1, a2, a3`` is the camera position :math:`t` and ``b1, b2, b3`` is the direction :math:`d`.
-- ``f = a3 / b3`` is the camera height divided by the downward part of the direction. It is negative, because ``b3`` is negative for a ray that goes down. So ``a1 - f * b1`` walks *forward* along the ray, by exactly the length at which the height is zero.
-- The last line refuses points that are absurdly far away.
 
 **The horizon.** If the ray does not go down (:math:`d_z > -5/f` in the
 code), there is no point on the ground and the function returns false.
-Many later steps say "if the projection fails"; this is what they mean.
+When a later section says "if the projection fails", this is what it
+means.
 
 **Ground to image** is the other direction: subtract :math:`t`, rotate
 with :math:`R^\top`, divide by the forward component and multiply by
 :math:`f`.
-
-.. figure:: figures/projection.png
-   :name: bhper-fig-projection
-   :alt: Left, a side view of a stick robot on a strip of grass. A short dark blue bar in front of its head is the image. Two blue rays start at the camera and pass through the bar: one through a low point of the bar that meets the ground near the robot, at a cream point named 1.5 m, and one through a higher point that meets the ground much farther away, at a cream point named 3.5 m. A dashed grey line from the camera, level with the ground, is named horizon, and an arrow named h shows the height of the camera. Right, the synthetic camera image with pale curves drawn on the field, named 1 m, 1.5 m, 2.5 m, 3.5 m, 5 m and 8 m. The curves for near distances are far apart at the bottom of the image, and the curves for far distances are crowded together just below a dashed white horizon line.
-   :width: 100%
-
-   Left: each pixel is one ray, and the ray meets the ground at one
-   point. Right: the distance on the ground for each pixel of the toy
-   image. The lower half covers the first 2.5 m; the rest of the field
-   is a narrow band below the horizon.
-
-**Why does this work at all?** A pixel gives only a ray. Every point on
-the ray looks the same in the image, so the image alone cannot say how far
-away the thing is. The robot needs one more fact to pick a point on the
-ray, and here the fact is the height: a field line lies *on the floor*, so
-the point is where the ray meets the floor. This is why lines are the main
-source for localisation.
 
 **What about things that are not on the floor?** The same idea works with
 any known height :math:`z`. The code follows the ray until its height is
@@ -398,24 +257,113 @@ any known height :math:`z`. The code follows the ray until its height is
 
    p = t - \frac{t_z - z}{d_z}\, d .
 
-For the centre of the ball, :math:`z` is the radius of the ball. For a
-thing of unknown height, one image is not enough. Step 12 shows the ball
-and the robots.
+For the centre of the ball, :math:`z` is the radius of the ball
+(:ref:`bhper-detector`). For a thing of unknown height, one image is not
+enough.
 
-**When the matrix is not valid.** ``CameraMatrixProvider`` sets
-``isValid`` to false when the torso matrix is not valid, when the motion
-is not stable, when the robot is not upright (it may also stagger or
-squat), when the joint angles are older than 500 ms, or when the robot is
-penalised. Detectors that need the ground then give nothing.
+.. [#fpic] In a real camera the image lies behind the pinhole and is
+   upside down. The drawings put it in front of the pinhole, at the same
+   distance. The angles are the same.
 
 .. [#cm] The columns of :math:`R` are the camera's forward, left and up
    directions in robot coordinates. :math:`t = (t_x, t_y, t_z)` is the
    camera position; :math:`t_z` is its height above the ground.
    :math:`d_z` is the third component of the direction :math:`d`.
 
-.. [#fpic] In a real camera the image lies behind the pinhole and is
-   upside down. The drawings put it in front of the pinhole, at the same
-   distance. The angles are the same.
+.. _bhper-camera-matrix:
+
+Where the camera is
+~~~~~~~~~~~~~~~~~~~
+
+*Files:* ``Src/Modules/Perception/ImagePreprocessors/CameraMatrixProvider.cpp``,
+``Src/Modules/Sensing/TorsoMatrixProvider/``.
+
+The pose of the camera relative to the ground point between the feet is
+the *camera matrix*. It is a chain of four links:
+
+.. math::
+   :label: bhper-chain
+
+   T_\text{camera} =
+   \underbrace{T_\text{torso}}_{\text{ground to torso}}
+   \cdot\, t_\text{neck}
+   \cdot \underbrace{R_z(\text{yaw})\, R_y(\text{pitch})}_{\text{head joints}}
+   \cdot\, t_\text{cam} .
+
+The rotation part of the product is :math:`R` and the translation part is
+:math:`t`. A point :math:`q` in camera coordinates is the point
+:math:`R\,q + t` in robot coordinates. The chain also has five small
+correction angles, which are left out here; the
+:doc:`calibration page <../bhuman-3-calibration/index>` explains them and
+shows the code of the product.
+
+.. figure:: figures/camera_chain.png
+   :name: bhper-fig-chain
+   :alt: Three drawings of a pale grey stick robot. Left, from the side: the robot stands on grass, leans forward a little and looks down. A small pair of axes sits on the ground at its foot, named ground. A dark blue arrow named T torso goes from there up to a point at the hip, named torso, which has a pair of axes that lean with the body. A small dark blue arc named IMU marks the lean between a vertical dashed line and the body. A paler blue arrow named t neck goes along the body from the hip to a point named neck. A dark arc named pitch marks the angle between the line of the body and the head. A short dark blue arrow named t cam goes from the neck to a cream point named camera, whose pair of axes is turned down further and is named R. A blue viewing ray leaves the camera along its forward axis towards the ground. A dashed curved arrow named t goes directly from the ground point to the camera. Top right, from above: the shoulders as an ellipse and the head as a lighter ellipse turned to the left. A dark arc named yaw marks the angle between the forward direction of the body and that of the head. A short dark blue arrow goes from the neck point to the camera, and a blue arrow shows the viewing direction. Bottom right, from the side: the legs during a step, one foot on the grass and the other lifted. A long dark blue double arrow shows the height of the hip above the foot on the ground, and a shorter grey double arrow the height above the lifted foot. A dark blue arrow named T torso goes to the hip from a pair of axes on the grass, at the middle between the two feet.
+   :width: 100%
+
+   Left: the four links of :eq:`bhper-chain`, with K1 lengths and
+   made-up angles; the dashed arrow and the camera axes are the result,
+   :math:`t` and :math:`R`. Top right: the head yaw turns the camera
+   about the neck. Bottom right: where the first link comes from.
+
+**From the ground to the torso.** The first link is the *torso matrix*.
+Its tilt comes from the inertial sensor and its height from the legs.
+
+.. code-block:: cpp
+   :caption: Src/Modules/Sensing/TorsoMatrixProvider/TorsoMatrixProvider.cpp, line 12
+
+   void TorsoMatrixProvider::update(TorsoMatrix& torsoMatrix)
+   {
+     //> Roll and tilt of the torso from the inertial sensor. The third number is 0: no turn about the vertical
+     //> axis, so "forward" on the ground is always the direction in which the torso looks.
+     const Vector3f axis(theInertialData.angle.x(), theInertialData.angle.y(), 0.0f);
+     const RotationMatrix torsoRotation = Rotation::AngleAxis::unpack(axis);
+
+     //> soleLeft is the pose of the left sole relative to the torso, from the leg joint angles and the lengths of
+     //> the leg parts. The minus and the rotation turn it around: the torso as seen from that sole, with level axes.
+     // calculate "center of hip" position from left foot
+     const Vector3f fromLeftFoot = -torsoRotation * theRobotModel.soleLeft.translation;
+
+     // calculate "center of hip" position from right foot
+     const Vector3f fromRightFoot = -torsoRotation * theRobotModel.soleRight.translation;
+
+     //> Forward and sideways: the mean of the two, so the origin lies on the ground in the middle between the feet.
+     //> Height: the larger of the two. The foot that gives the larger height is the lower foot.
+     // and construct the matrix
+     torsoMatrix.translation << 0.5f * (fromLeftFoot.head<2>() + fromRightFoot.head<2>()), std::max(fromLeftFoot.z(), fromRightFoot.z());
+     torsoMatrix.rotation = torsoRotation;
+
+     // valid?
+     torsoMatrix.isValid = true;
+   }
+
+In my reading the lower foot is the foot that stands on the ground; the
+code only takes the maximum.
+
+**From the torso to the camera.** The other three links depend only on the
+head. ``RobotCameraMatrixProvider`` takes the measured angles of the two
+head joints and two fixed offsets from the dimensions file of the robot
+(``robotDimensions.cfg``):
+
+- :math:`t_\text{neck}`, from the torso origin to the head yaw joint: 325 mm up and 6 mm forward.
+- :math:`t_\text{cam}`, from the head pitch joint to the camera: 60 mm forward, 35 mm to the left and 93 mm up.
+
+**Why yaw first and pitch second?** The order in the product is the order
+of the joints in the body. The yaw joint is fixed to the torso. The pitch
+joint sits on the part that the yaw joint turns, so its axis turns with
+the yaw.
+
+**Does the height of the camera change?** Yes, and :math:`t` follows it in
+every image. A squat or a step changes :math:`T_\text{torso}`. A head
+pitch moves the camera on a small circle about the neck, because
+:math:`t_\text{cam}` is not zero.
+
+**When the matrix is not valid.** ``CameraMatrixProvider`` sets
+``isValid`` to false when the torso matrix is not valid, when the motion
+is not stable, when the robot is not upright (it may also stagger or
+squat), when the joint angles are older than 500 ms, or when the robot is
+penalised. Detectors that need the ground then give nothing.
 
 .. _bhper-covariance:
 
@@ -424,12 +372,11 @@ How far off can a ground point be?
 
 *File:* ``Src/Modules/Perception/MeasurementCovarianceProviders/MeasurementCovarianceProvider.cpp``.
 
-Step 2 gives exactly one point on the ground for a pixel. That point is
-right only if the camera matrix is right. It never is exactly: the robot
-shakes when it walks, and the joint angles have small errors. A small
-error in the direction of the camera moves the point on the ground, and
-:numref:`bhper-fig-projection` shows that it moves a far point much more
-than a near one.
+The projection gives exactly one point on the ground for a pixel, and
+the point is right only if the camera matrix is right. It never is
+exactly: the robot shakes when it walks, and the joint angles have small
+errors. A small error in the direction of the camera moves a far point
+much more than a near one (:numref:`bhper-fig-projection`).
 
 **If the computed point is** :math:`p`\ **, how far from** :math:`p`
 **can the real point be, and in which direction?** The self-localisation
@@ -515,36 +462,36 @@ A check with a point exactly to the left, :math:`(x, y) = (0, d)`:
 The long axis :math:`a` has moved from the first place to the second: it
 now lies on the robot's left axis, which is the direction of the ray.
 
-**The code.**
-
 .. code-block:: cpp
    :caption: MeasurementCovarianceProvider.cpp, computeCovariance (line 47)
 
    const float pointZInWorld = 0.f; // For allowing positions that are not on the floor, make this a parameter.
+   //> To the camera frame and back to robot axes. What is left is the vector from the camera to the point.
    const Vector3f unscaledVectorToPoint = inverseCameraMatrix * Vector3f(p.x(), p.y(), pointZInWorld);
    const Vector3f unscaledWorld = theCameraMatrix.rotation * unscaledVectorToPoint;
    const float h = theCameraMatrix.translation.z() - pointZInWorld;
    const float scale = h / -unscaledWorld.z();
+   //> Its part along the ground. distance is d: from the point below the camera, not from the robot's origin.
    const Vector2f pointInWorld(unscaledWorld.x() * scale, unscaledWorld.y() * scale);
    const float distance = pointInWorld.norm();
    Matrix2f rot;
    // ... (rot is the identity if distance is 0)
+     //> That vector with length 1, so rot is the rotation Q without any call of sine or cosine.
      const Vector2f cossin = pointInWorld * (1.f / distance);
      rot << cossin.x(), -cossin.y(),
             cossin.y(), cossin.x();
    Matrix2f cov;
+   //> a squared and b squared of the equation. rotationDeviation.x() is sigma 1 and .y() is sigma 2.
    cov << sqr(h / std::tan((distance == 0.f ? pi_2 : std::atan(h / distance)) - rotationDeviation.x()) - distance), 0.f,
           0.f, sqr(std::tan(rotationDeviation.y()) * distance);
    cov = rot * cov * rot.transpose();
+   //> Makes the matrix exactly symmetric again after the rounding errors of the multiplication.
    Covariance::fixCovariance<2>(cov);
    return cov;
 
-- The first two lines go from the point to the camera frame and back to robot axes. What is left is the vector *from the camera to the point*, ``unscaledWorld``.
-- ``pointInWorld`` is its part along the ground, and ``distance`` is :math:`d`: the distance from the point below the camera, not from the robot's origin.
-- ``cossin`` is this vector with length 1, so ``rot`` is the rotation :math:`Q` without any call of sine or cosine.
-- The two ``sqr(...)`` entries are :math:`a^2` and :math:`b^2` of :eq:`bhper-cov`. ``rotationDeviation.x()`` is :math:`\sigma_1` and ``.y()`` is :math:`\sigma_2`.
-- ``fixCovariance`` makes the matrix exactly symmetric again after the rounding errors of the multiplication.
-- The comment in the first line matters for Step 13: the covariance is always computed as if the point were on the floor.
+``pointZInWorld`` is always 0, so the covariance is computed as if the
+point were on the floor. This also holds for the ball
+(:ref:`bhper-detector`).
 
 The configuration (``measurementCovarianceProvider.cfg``) gives
 :math:`(\sigma_1, \sigma_2) = (0.02, 0.06)` rad, and :math:`(0.02, 0.04)`
@@ -563,7 +510,7 @@ rad while the robot stands.
 In :numref:`bhper-fig-cov` the ellipse is 38 mm by 55 mm at 1 m, about
 200 mm by 175 mm at 3 m, and about 790 mm by 360 mm at 6 m.
 
-Each line, circle, crossing, mark, ball and robot of the later steps gets
+Each line, circle, crossing, mark, ball and robot of the later parts gets
 its covariance from this one function. The self-localisation uses it to
 decide how much to trust each measurement.
 
@@ -571,16 +518,110 @@ decide how much to trust each measurement.
    the usual size of a random error. About two of three errors are
    smaller than one standard deviation.
 
-Step 3: where the field ends
+.. _bhper-image:
+
+From the image to line spots
 ----------------------------
+
+This part goes from the camera image to a list of *line spots*: the
+places where a scan line crosses a field line. The robot first needs to
+tell green from white, then to know where its own field ends. After that
+it reads the image along scan lines only.
+
+.. _bhper-colours:
+
+Three images from one
+~~~~~~~~~~~~~~~~~~~~~
+
+*Files:* ``Src/Modules/Perception/ImagePreprocessors/ECImageProvider.cpp``,
+``RelativeFieldColorsProvider.cpp``.
+
+The camera gives a YUV image: one brightness value :math:`Y` and two colour
+difference values :math:`U` and :math:`V` [#yuv]_. From it the module
+``ECImageProvider`` makes three images of the full size, one byte per
+pixel:
+
+- **Y**, the luminance, unchanged.
+- **S**, the saturation: how strong the colour is, compared with the
+  brightness. In the code :math:`S = 256 \cdot \sqrt{2 (u^2 + v^2)} / Y`,
+  cut off at 255, where :math:`u` and :math:`v` are :math:`U` and
+  :math:`V` minus 128.
+- **H**, the hue: the angle of the vector :math:`(u, v)`, scaled so that a
+  full turn is 256. The code uses a fast approximation of the arc tangent.
+
+The whole conversion is written with processor vector instructions and
+works on 16 pixels at a time.
+
+.. figure:: figures/yhs.png
+   :name: bhper-fig-yhs
+   :alt: Four versions of the same synthetic camera image side by side. The first is the colour image of a green field with white lines. The second, luminance, is a grey image in which the lines are bright and the field is medium grey with lighter and darker stripes. The third, hue, is drawn with a scale from dark blue for low values to cream for high values: the whole field is one flat light blue, the lines differ only a little, and the wall above is a noisy pale colour. The fourth, saturation, uses the same scale: the field is mid blue, and the lines and the wall are dark blue.
+   :width: 100%
+
+   The three planes for the toy image; the colours of the H and S panels
+   are only a scale. The hue does not see the mown stripes or the uneven
+   light. The saturation is high on the carpet and near zero on white
+   lines.
+
+**Why these three?** Each answers one question cheaply. Edges are found in
+Y, because a white line on a green carpet is first of all a jump in
+brightness. Green is decided with H, because the hue of the carpet stays
+the same in light and in shadow. White is decided with S, because white
+and grey have almost no colour.
+
+**Is there a colour table?** No. Older RoboCup systems had a hand-made
+table that gave a class to each colour value. Here the thresholds are
+loose, and most decisions compare a pixel with *its neighbours*.
+``RelativeFieldColorsProvider`` computes the average luminance and the
+average saturation of the image from every 8th pixel of three rows. The
+configuration (``relativeFieldColorsParameters.cfg``) holds the loose
+limits: the field hue is between 120 and 200, a field pixel has a
+saturation of at least 35 and a luminance of at most 200, a white pixel
+has a saturation of at most 100 and a luminance of at least 90. The test
+that the line detector uses later is relative:
+
+.. math::
+   :label: bhper-white
+
+   \text{white near field} \iff
+   Y \ge \max\!\big(Y_\text{ref} + 15,\; \max(\bar Y, 90)\big)
+   \;\text{ and }\;
+   S \le \min\!\big(S_\text{ref} - 15,\; \min(\bar S, 100)\big).
+
+:math:`Y_\text{ref}` and :math:`S_\text{ref}` are the values of a
+reference pixel that should be carpet, a little beside the tested pixel.
+:math:`\bar Y` and :math:`\bar S` are the image averages. In words: a
+pixel is white if it is clearly brighter and clearly less colourful than
+the carpet next to it. In the code the test is one ``return`` statement.
+
+.. code-block:: cpp
+   :caption: Src/Representations/Perception/ImagePreprocessing/RelativeFieldColors.h, line 57
+
+   //> luminance and saturation: Y and S of the tested pixel. The two references: a carpet pixel beside it.
+   bool isWhiteNearField(unsigned char luminance, unsigned char saturation, unsigned char luminanceReference, unsigned char saturationReference) const
+   {
+    //> Brighter than the carpet beside it by 15, and at least as bright as the image average and as 90.
+    //> The outer max takes the stricter of the two limits.
+    return luminance >= std::max<int>(luminanceReference + rfcParameters.minWhiteToFieldLuminanceDifference,
+                                      std::max(averageLuminance, rfcParameters.minWhiteLuminance)) &&
+           //> The same for the saturation, with min, because white must be less saturated.
+           saturation <= std::min<int>(saturationReference - rfcParameters.minWhiteToFieldSaturationDifference,
+                                       std::min(averageSaturation, rfcParameters.maxWhiteSaturation));
+   },
+
+.. [#yuv] The K1 camera gives the format NV12, which is converted to
+   YUYV first. In both formats two neighbouring pixels share one
+   :math:`U` and one :math:`V` value.
+
+.. _bhper-boundary:
+
+Where the field ends
+~~~~~~~~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/ImagePreprocessors/FieldBoundaryProvider.cpp``.
 
 Outside the carpet there are people, banners and other fields with their
 own white lines. So the first thing is to find where the own field ends in
-the image.
-
-This is done by a small neural network
+the image. A small neural network does this
 (``Config/NeuralNets/FieldBoundary/net.h5``).
 
 .. figure:: figures/boundary_net.png
@@ -618,6 +659,25 @@ the 3 channels of the image, and an odd number of rows is rounded up: 15
 rows become 8. The last convolution joins the 2 rows that are left into
 one number for each column.
 
+**Why is a stage built like this?** The documentation does not say, so
+this is my reading. The stage is a small copy of the Inception block
+[#inc]_, and each part of it has a reason.
+
+- *Three paths* look at areas of different size at the same time: 5 × 5
+  pixels in path 1 (two 3 × 3 steps one after the other), 3 × 3 pixels in
+  path 2, and the strongest value nearby in path 3. The next stage gets
+  all three.
+- *The 1 × 1 step comes first* because a 3 × 3 step has 9 weights for
+  each pair of an input and an output channel, so it is cheap only when
+  the channels are few. One plain 3 × 3 step from 48 to 48 channels would
+  have 20 736 weights. All convolutions of stage 3 together have 3936.
+- *Every second row, but every column:* the answer is one number for each
+  of the 40 columns, so the columns must stay. The rows are what the
+  network turns into that number.
+- *48 channels go in and come out,* so the same block can be used four
+  times. Each stage has half the rows of the one before, and so about
+  half the work.
+
 **What do the 40 numbers mean?** The small image has 40 columns, and the
 network gives one number for each column. The number says how far down
 the field begins in that column: 0 is the top edge of the image and 1 is
@@ -625,12 +685,10 @@ the bottom edge. For example, 0.25 means that the field begins a quarter
 of the way down.
 
 **How do they become a line?** Each number becomes one point in the full
-image. On the T1 that is one point every 16 columns, because
-640 / 40 = 16. The points are joined with straight lines, and this line
+image. On the K1 that is one point every 13 columns: 544 / 40 = 13.6,
+and the code rounds down. The points are joined with straight lines, and this line
 is the field boundary [#fit]_. If fewer than 10 points are left, the
 boundary is marked as not valid.
-
-**The code.**
 
 .. code-block:: cpp
    :caption: FieldBoundaryProvider.cpp, line 134
@@ -638,26 +696,27 @@ boundary is marked as not valid.
    network.apply();
    const float* output = network.output(0).data();
 
+   //> patchSize is (40, 30), the size of the network input. xScale is how many image columns one output
+   //> stands for: 544 / 40 = 13 on the K1, in whole numbers.
    const unsigned int xScale = theCameraInfo.width / patchSize(0);
+   //> Puts the 40 points in the middle of the image: (24 columns left over + 13) / 2 = 18.
    const unsigned int xBase = (theCameraInfo.width % patchSize(0) + xScale) / 2;
    const unsigned int yBase = theCameraInfo.height % patchSize(1) / 2;
    const unsigned int ySize = theCameraInfo.height - theCameraInfo.height % patchSize(1);
+   //> 2 if the network gives two numbers per column. The model file of the release gives one.
    const unsigned int stepSize = network.output(0).rank() == 2 ? 2 : 1;
    for(int x = 0, idx = 0; x < patchSize(0); ++x, idx += static_cast<int>(stepSize))
    {
+     //> The output is cut to the range 0 to 1. Times ySize - 1 it is an image row.
      const Vector2f spotInImage(x * xScale + xBase, static_cast<float>(yBase) + std::max(0.f, std::min(output[idx], 1.f)) * static_cast<float>(ySize - 1));
      float uncertainty = 0;
      // ... (an uncertainty is read here if the network has a second output column)
      Vector2f spotOnField;
+     //> To the ground. A point that cannot be projected, or that is nearer than minDistance, is dropped.
+     //> This is why there are up to 40 points.
      if(Transformation::imageToRobot(spotInImage, theCameraMatrix, theCameraInfo, spotOnField) && spotOnField.squaredNorm() >= sqr(minDistance))
        spots.emplace_back(spotInImage.cast<int>(), spotOnField, uncertainty);
    }
-
-- ``patchSize`` is (40, 30), the size of the network input.
-- ``xScale`` is how many image columns one output stands for: 640 / 40 = 16 on the T1. ``xBase`` puts the point in the middle of its 16 columns.
-- ``std::max(0.f, std::min(output[idx], 1.f))`` cuts the output of the network to the range 0 to 1. Times ``ySize - 1`` it is an image row.
-- ``stepSize`` is 2 if the network gives two numbers per column. The code can read such a network; the model file of the release gives one number.
-- Each point is also projected to the ground (Step 2). A point that cannot be projected, or that is nearer than ``minDistance``, is dropped. This is why there are *up to* 40 points.
 
 .. figure:: figures/boundary.png
    :name: bhper-fig-boundary
@@ -677,69 +736,55 @@ boundary is marked as not valid.
    The network of the release on a real camera image, with the real 40
    outputs. The part above the field is blurred on purpose.
 
-On the real image the network of the release was really run
-(``Config/NeuralNets/FieldBoundary/net.onnx``). The input is one pixel out
-of every 13 × 14, as Y, U and V, taken as ``PatchUtilities::extractInput``
-takes it. In 34 of the 40 columns the boundary is at most about 15
-pixels away from the place where the turf begins (compared with a simple
-green threshold). In the 6 columns at the left edge it is wrong, by 30 to
-137 pixels: it counts the pale floor beside the field as field. The
-image is from another camera and another hall than the ones the network
-was trained for, so this is not a fair test of it. The 40 points are
-drawn as they come out; the line fit and the test on the ground need a
-calibration, which this image does not have.
+For :numref:`bhper-fig-boundary-real` I ran the network of the release
+(``Config/NeuralNets/FieldBoundary/net.onnx``) on a real image. The input
+is one pixel out of every 13 × 14, as Y, U and V, taken as
+``PatchUtilities::extractInput`` takes it. In 34 of the 40 columns the
+boundary is at most about 15 pixels away from the place where the turf
+begins (compared with a simple green threshold). In the 6 columns at the
+left edge it is wrong by 30 to 137 pixels: it counts the pale floor
+beside the field as field. This is not a fair test, because the image is
+from another camera and another hall than the ones the network was
+trained for. The 40 points are drawn as they come out; the line fit and
+the test on the ground need a calibration, which this image does not
+have.
 
 **Why a network for something this simple?** "The green ends here" is
 easy in a clean image. It is hard when another green field is behind the
 own one or when a robot stands at the edge. A network that sees the whole
 small image can learn these cases. This is my reading; the documentation
-only says that the boundary is predicted by a network.
-
-**A difference to the documentation.** The documentation describes a
-network that also gives an uncertainty for each column. The model in this
-release has only the 40 position values.
+only says that the boundary is predicted by a network. The documentation
+also describes an uncertainty for each column, which the model in this
+release does not give.
 
 A second mask is the *body contour*: the parts of the image where the
-robot sees its own body. For the T1 the configuration of the body contour
-is empty, so nothing is cut away there.
+robot sees its own body. For the K1 the configuration holds outlines of
+the torso, the upper and lower arms, the upper legs and the feet.
+
+.. [#inc] Paths side by side that are joined at the end, with a 1 × 1
+   step before each larger one: Szegedy et al., "Going deeper with
+   convolutions", 2014, section 4, https://arxiv.org/abs/1409.4842. Two
+   3 × 3 steps in place of one 5 × 5 (section 3.1), and halving the image
+   with a convolution path and a pooling path side by side (section 5):
+   Szegedy et al., "Rethinking the Inception architecture for computer
+   vision", 2015, https://arxiv.org/abs/1512.00567.
 
 .. [#fit] The setting ``fittingMethod`` is ``noFitting``, so no curve is
    fitted through the points.
 
-Step 4: the scan grid
----------------------
+.. _bhper-grid:
+
+The scan grid
+~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/Scanlines/ScanGridProvider.cpp``.
 
-The image has 307 200 pixels, and almost all of them are green carpet.
-The things that matter are thin: a field line is a narrow white band. To
-find a band, the robot does not need every pixel. It is enough to cross
-the band somewhere. So the robot reads the image only along a set of thin
-lines, the *scan lines*. Some run from top to bottom and some from left to
-right. Together they are the *scan grid*.
-
-**Why two directions?** A vertical scan line is one column of the image,
-and a horizontal scan line is one row. Both are cut in the same way
-(Step 5); only the direction differs. A scan line finds a field line only
-if it crosses it. In :numref:`bhper-fig-two-directions` the halfway line
-runs up the image. The vertical scan lines run beside it, so they miss
-almost all of it, and the horizontal scan lines cross it in every row.
-For the flat near and far side of the circle it is the other way round.
-So the robot needs both directions, and the later steps use the spots of
-both.
-
-.. figure:: figures/two_directions.png
-   :name: bhper-fig-two-directions
-   :alt: The same toy camera image twice. The robot looks along the halfway line, which runs from the bottom of the image up to the horizon, and the centre circle lies across it as a flat ellipse. Left, with cream vertical scan lines: dark blue dots lie all around the flat top and bottom of the ellipse, and only a handful on the halfway line. A label at the ellipse says found, the scan lines cross it, and a label at the halfway line says missed, it runs along the scan lines. Right, with light blue horizontal scan lines: light blue dots lie densely along the whole halfway line and on the left and right ends of the ellipse, and none on its flat bottom. The labels are swapped: found at the halfway line, missed at the flat bottom of the ellipse.
-   :width: 100%
-
-   One toy image, scanned in the two directions. The dots are the line
-   spots that each direction finds (Step 6). Each direction misses the
-   lines that run along its scan lines.
-
-This step only decides *where* the scan lines are. Step 5 then walks
-along each one and notes where the colour changes. With the grid below it
-reads about 53 columns and 44 rows, not 307 200 pixels.
+The image has 243 712 pixels, and almost all of them are green carpet. A
+field line is a narrow white band, and to find a band it is enough to
+cross it somewhere. So the robot reads the image only along thin lines,
+the *scan lines*. Some run from top to bottom and some from left to
+right. Together they are the *scan grid*. With the grid below the toy
+reads about 53 columns and 44 rows of its 307 200 pixels.
 
 .. figure:: figures/scan_grid.png
    :name: bhper-fig-grid
@@ -750,11 +795,29 @@ reads about 53 columns and 44 rows, not 307 200 pixels.
    The scan grid of the toy camera: 53 vertical lines (cream) with two
    lengths and 44 horizontal lines (light blue).
 
+**Why two directions?** A vertical scan line is one column of the image,
+and a horizontal scan line is one row. A scan line finds a field line only
+if it crosses it. In :numref:`bhper-fig-two-directions` the halfway line
+runs up the image. The vertical scan lines run beside it, so they miss
+almost all of it, and the horizontal scan lines cross it in every row.
+For the flat near and far side of the circle it is the other way round.
+So the robot needs both directions, and the later sections use the spots
+of both.
+
+.. figure:: figures/two_directions.png
+   :name: bhper-fig-two-directions
+   :alt: The same toy camera image twice. The robot looks along the halfway line, which runs from the bottom of the image up to the horizon, and the centre circle lies across it as a flat ellipse. Left, with cream vertical scan lines: dark blue dots lie all around the flat top and bottom of the ellipse, and only a handful on the halfway line. A label at the ellipse says found, the scan lines cross it, and a label at the halfway line says missed, it runs along the scan lines. Right, with light blue horizontal scan lines: light blue dots lie densely along the whole halfway line and on the left and right ends of the ellipse, and none on its flat bottom. The labels are swapped: found at the halfway line, missed at the flat bottom of the ellipse.
+   :width: 100%
+
+   One toy image, scanned in the two directions. The dots are the line
+   spots that each direction finds. Each direction misses the
+   lines that run along its scan lines.
+
 **How dense must the grid be?** Dense enough that no field line can pass
 between two scan lines, and not denser. A field line is 50 mm wide *on the
 ground*. Near the robot this is 20 pixels, far away it is one pixel. So
-the spacing between scan lines is chosen as a distance on the ground, not
-as a number of pixels.
+the spacing between scan lines is chosen as a distance on the ground, and
+the number of pixels follows from it.
 
 .. figure:: figures/grid_density.png
    :name: bhper-fig-density
@@ -765,19 +828,16 @@ as a number of pixels.
    ground. A field line that lies parallel to the scan lines is the worst
    case. Dark blue: a scan line that meets the field line.
 
-**Horizontal lines.** The provider starts at the bottom row of the image
-and takes the point on the ground that this row shows. Then it takes a
-point 45 mm farther away from the robot, then one 45 mm farther again,
-and so on. For each point it notes the image row in which the point
-lies. The 45 mm are 0.9 times the 50 mm width of a field line: a little
-less than the width, so that no field line fits between two neighbouring
-points (:numref:`bhper-fig-density`).
+**Horizontal lines.** The provider starts with the point on the ground
+that the bottom row of the image shows. Then it steps away from the
+robot, 45 mm at a time, and notes the image row of each point. The 45 mm
+are 0.9 times the width of a field line, so that no field line fits
+between two neighbouring points (:numref:`bhper-fig-density`).
 
-Near the robot, two points that are 45 mm apart lie many rows apart in
-the image. Far away they lie in the same row, because 45 mm is then less
-than one pixel. From that distance on the provider takes every row. The
-result is a list of rows, called ``fullResY`` in the code: few rows at
-the bottom of the image, and every row higher up. For the toy camera the
+Near the robot, two such points lie many rows apart in the image. Far
+away 45 mm is less than one pixel, and from that distance on the provider
+takes every row. The result is the list ``fullResY``: few rows at the
+bottom of the image, and every row higher up. For the toy camera the
 rows are 15 pixels apart at the bottom, and from about 3.1 m on the list
 has every row (:numref:`bhper-fig-fullrows`).
 
@@ -791,25 +851,25 @@ has every row (:numref:`bhper-fig-fullrows`).
    and almost in one place far away. Right: the list for the toy camera,
    one white line for each row.
 
-The list is used twice. Step 5 uses it for the vertical scan lines: these
-are the rows at which it looks along each of them. The horizontal scan
-lines are fewer. The provider goes up through the list and takes a row
-only if it is at least 8 pixels above the row it took before (5 pixels
-on the K1). Higher up, where the list has every row, this gives one
-horizontal scan line every 8 rows.
+The list is used twice. :ref:`The next section <bhper-regions>` uses it
+for the vertical scan lines: these are the rows at which it looks along
+each of them. The horizontal scan lines are fewer. The provider goes up
+through the list and takes a row only if it is at least 5 pixels above
+the row it took before. Higher up, where the list has every row, this
+gives one horizontal scan line every 5 rows.
 
 The grid does not go up to the top of the image. It stops at the row that
 shows the ground one field diagonal away, about 19.4 m. No point of the
 field can be farther from the robot, so the rows above show nothing of
 the field.
 
-**The code.**
-
 .. code-block:: cpp
    :caption: ScanGridProvider.cpp, setFullResY (line 70)
 
+   //> Starts as the ground point in the middle of the bottom image row.
    Vector2f verticalViewCenterPointOnField = (lowerImageCornersOnField.leftOnField + lowerImageCornersOnField.rightOnField) / 2.f;
    scanGrid.fullResY.reserve(theCameraInfo.height);
+   //> 50 mm x 0.9 = 45 mm.
    const float fieldStep = theFieldDimensions.fieldLinesWidth * lineWidthRatio;
    bool singleSteps = false;
    int y;
@@ -820,32 +880,33 @@ the field.
        --y;
      else
      {
+       //> 45 mm forward on the ground, then back into the image. Its row is the next y.
        verticalViewCenterPointOnField.x() += fieldStep;
        Vector2f verticalViewCenterPointInImage;
+       //> WithCameraRotation: "forward" is where the camera looks, not the body, so the grid stays right when
+       //> the head is turned.
        if(!Transformation::robotWithCameraRotationToImage(verticalViewCenterPointOnField, theCameraMatrix, theCameraInfo, verticalViewCenterPointInImage))
          break;
        const int y2 = y;
+       //> The row goes up by at least one pixel.
        y = std::min(y2 - 1, static_cast<int>(std::lround(verticalViewCenterPointInImage.y())));
+       //> True the first time 45 mm is less than one pixel. From then on the loop takes every row and does not project.
        singleSteps = y2 - 1 == y;
      }
    }
 
-- ``verticalViewCenterPointOnField`` starts as the ground point in the middle of the bottom image row.
-- ``fieldStep`` is 50 mm × 0.9 = 45 mm.
-- In each turn of the loop the ground point moves 45 mm forward (``.x() += fieldStep``) and is projected back into the image. Its row is the next ``y``.
-- ``std::min(y2 - 1, ...)`` makes sure that the row goes up by at least one pixel.
-- ``singleSteps`` becomes true the first time 45 mm is less than one pixel. From then on the loop does not project any more; it takes every row (``--y``).
-- ``WithCameraRotation`` in the function name means that "forward" is the direction in which the camera looks, not the direction of the body. So the grid stays right when the head is turned.
-
-**Vertical lines.** They are at least 12 pixels apart on the T1 (7 on the
-K1). They do not all have the same length. A thing of a given size needs
+**Vertical lines.** They are at least 7 pixels apart. They do not all
+have the same length. A thing of a given size needs
 fewer scan lines when it is near and large in the image, so only every
 second line runs down to the bottom of the image, and the others stop
 higher. The code can build more levels than two, but with the shipped
-configuration there are two.
+configuration there are two. The toy uses 12 pixels for the vertical and
+8 pixels for the horizontal scan lines on its larger image.
 
-Step 5: cut each scan line into regions
----------------------------------------
+.. _bhper-regions:
+
+Regions on a scan line
+~~~~~~~~~~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/Scanlines/ScanLineRegionizer.cpp``.
 
@@ -857,7 +918,7 @@ three stages.
 three steps (:numref:`bhper-fig-regions`).
 
 1. *Average at the grid points.* The grid points of a vertical scan line
-   are the rows of the list from Step 4, at least 2 pixels apart. On a
+   are the rows of the list ``fullResY``, at least 2 pixels apart. On a
    horizontal scan line they are the columns of the vertical scan lines.
    At each grid point the code takes the 3 × 3 pixels around it and
    averages them. Noise in a single pixel then counts less.
@@ -868,17 +929,16 @@ three steps (:numref:`bhper-fig-regions`).
    for every pixel, how much the luminance changes there. The edge is put
    at the pixel where it changes most.
 
-**What do the weights mean?** A weight says how much one pixel counts.
-Each pixel is multiplied by its weight, the products are added, and the
-sum is divided by the sum of the weights. The numbers below are from
+**What do the weights mean?** A weight says how much one pixel counts:
+each pixel is multiplied by its weight, and the sum of the products is
+divided by the sum of the weights. The numbers below are from
 :numref:`bhper-fig-regions`.
 
 - *The average* has the weights 4 for the pixel in the middle, 2 for the
   four pixels beside it and 1 for the corners, 16 in total. The block on
-  the field line has nine pixels between 223 and 229, and the average is
-  226. The block before it lies mostly on the carpet, with pixels near 97
-  and two brighter ones at the border, and its average is 101. The
-  difference is :math:`101 - 226 = -125`, far more than 13.
+  the field line has nine pixels between 223 and 229 and the average 226.
+  The block before it lies mostly on the carpet and has the average 101.
+  The difference is :math:`101 - 226 = -125`, far more than 13.
 - *The change* has the weights 1, 2, 1 for the three pixels before the
   place, the same with a minus sign for the three pixels after it, and 0
   for the place itself. At the last carpet pixel before the field line,
@@ -889,9 +949,9 @@ sum is divided by the sum of the weights. The numbers below are from
   is put here.
 
 The code does not divide. It keeps the sums and compares them with
-16 × 13 instead of 13. It also does not visit nine pixels at once: it
-first uses the weights 1, 2, 1 across the scan line and then again along
-it, which gives the same 3 × 3 block.
+16 × 13. It also does not visit nine pixels at once: it first uses the
+weights 1, 2, 1 across the scan line and then again along it, which gives
+the same 3 × 3 block.
 
 Closer than 1.5 m on the ground, the code smooths more. It does the same
 three steps with 5 × 5 pixels: weights 1, 2, 4, 2, 1 in both directions
@@ -960,22 +1020,28 @@ saturation.
    :alt: Two pictures. Left, a chart with the saturation on the horizontal and the luminance on the vertical axis, with one dot for each region. The large green dots lie close together at a saturation near 115 and a luminance near 90, in a small green box named field colour of this image. The small pale dots lie at a saturation below 35 and a luminance above 165, inside a large grey area named white, brighter and less colourful than the field. Right, the camera image made darker, with all scan lines drawn on it in green where they are field and white where they are line, so the centre circle and the field lines show as rows of short white pieces.
    :width: 100%
 
-   Left: each region of five scan lines as a dot. Right: what Step 5
+   Left: each region of five scan lines as a dot. Right: what this section
    hands on, the classes along every scan line of the toy image.
 
-**The code.** Three short pieces carry the decisions of stage 2 and stage 3.
+Three short pieces of the code carry the decisions of stage 2 and
+stage 3.
 
 .. code-block:: cpp
    :caption: ScanLineRegionizer.cpp, lines 695, 843 and 851
 
    bool ScanLineRegionizer::areSimilar(InternalRegion& a, InternalRegion& b) const
    {
+     //> The question of stage 2. findSet() is the root of a region's group, so the colours of the groups are
+     //> compared, not those of the two regions.
      const InternalRegion* const aParent = a.findSet();
      const InternalRegion* const bParent = b.findSet();
      // test for white because of white prelabeling -> pre-labeled regions should not be changed
+     //> The limits 20, 20 and 26.
      if(std::abs(static_cast<short>(aParent->y) - static_cast<short>(bParent->y)) < luminanceSimilarityThreshold &&
         std::abs(static_cast<short>(aParent->h) - static_cast<short>(bParent->h)) < hueSimilarityThreshold &&
         std::abs(static_cast<short>(aParent->s) - static_cast<short>(bParent->s)) < saturationSimilarityThreshold &&
+        //> A white region is never joined. Thin white regions get this class early ("prelabeling"), so a thin
+        //> line is not swallowed by a group of carpet.
         aParent->color != ScanLineRegion::white && bParent->color != ScanLineRegion::white)
        return true;
      return false;
@@ -983,6 +1049,7 @@ saturation.
 
    bool ScanLineRegionizer::regionIsField(const InternalRegion* const region) const
    {
+     //> The first pass of stage 3: large, not too bright, colourful, green. regionSize is the size of the whole group.
      return region->regionSize > minRegionSize &&
             region->y <= theRelativeFieldColorsParameters.maxFieldLuminance &&
             region->s >= theRelativeFieldColorsParameters.minFieldSaturation &&
@@ -990,6 +1057,8 @@ saturation.
    }
 
    // in classifyWhiteRegionsWithThreshold:
+   //> The smallest of three numbers: the brightest carpet found in this image, the fixed limit 200, and a base
+   //> luminance of the image plus 20. A white region must be brighter than this.
    unsigned char minWhiteLuminance = static_cast<unsigned char>(
                                        std::min(std::min(static_cast<int>(estimatedFieldColor.maxLuminance), static_cast<int>(theRelativeFieldColorsParameters.maxFieldLuminance)),
                                                 static_cast<int>(baseLuminance) + luminanceSimilarityThreshold));
@@ -998,46 +1067,40 @@ saturation.
    {
      for(auto& region : line)
      {
+       //> The whole white classification: not field, bright enough, not colourful.
        if(region.color != ScanLineRegion::field && region.y > minWhiteLuminance && region.s < maxWhiteSaturation)
          region.color = ScanLineRegion::white;
      }
    }
 
-- ``areSimilar`` is the question of stage 2. ``findSet()`` returns the root of the group of a region, so two regions are compared through the colours of their *groups*, not their own. The three differences are the limits 20, 20 and 26.
-- A region that already has the class white is never joined. Thin white regions get this class early ("prelabeling"), so a thin line is not swallowed by a group of carpet.
-- ``regionIsField`` is the first pass of stage 3, word for word: large, not too bright, colourful, green. ``regionSize`` is the size of the whole group.
-- ``minWhiteLuminance`` is the smallest of three numbers: the brightest carpet that was found in this image, the fixed limit 200, and a base luminance of the image plus 20. A white region must be brighter than this.
-- The last loop is the whole white classification: not field, bright enough, and not colourful.
-
 **What the toy leaves out.** The toy uses a 1-D filter and makes an edge
 wherever the change from pixel to pixel is above 13, without grid points.
-It has no union-find and no second pass. It gives each region a class directly from the loose
-limits of Step 1. The groups in :numref:`bhper-fig-stage2` and the two
-limits in :numref:`bhper-fig-stage3` are computed only for the drawings,
-with the limits of the release.
+It has no union-find and no second pass. It gives each region a class
+directly from the loose limits of the
+:ref:`colour section <bhper-colours>`. The groups in
+:numref:`bhper-fig-stage2` and the two limits in
+:numref:`bhper-fig-stage3` are computed only for the drawings, with the
+limits of the release.
 
 .. [#uf] Union-find is a data structure for groups. Each element points
    to another element of its group, and the last one in the chain is the
    *root* that stands for the group. Two groups are joined by letting one
    root point to the other.
 
-Step 6: line spots
-------------------
+.. _bhper-spots:
+
+Line spots
+~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/FieldPerceptors/LinePerceptor.cpp``,
 functions ``scanHorizontalScanLines`` and ``scanVerticalScanLines``.
 
-Step 5 gives white regions, but a white region is not a field line yet.
-It is a few white pixels on one scan line. Robots, the ball and things
-outside the field are white as well. And the robot never has a whole line
-in its data: the scan grid only crosses a line here and there.
-
-So this step does two things. It throws away the white regions that
-cannot be a field line, with six cheap tests. And it turns each region
-that is left into one point: the middle of the crossing, with its place
-on the ground. This point is a *line spot*. Step 7 then joins the spots
-that lie in a row into lines, like joining dots
-(:numref:`bhper-fig-spots` shows the dots).
+A white region is not a field line yet. It is a few white pixels on one
+scan line, and robots, the ball and things outside the field are white as
+well. So the line perceptor throws away the white regions that cannot be
+a field line, with six cheap tests. Each region that is left becomes one
+point: the middle of the crossing, with its place on the ground. This
+point is a *line spot*.
 
 **What is tested?** A field line that crosses a scan line makes the
 pattern *field, white, field*. The line perceptor looks for exactly this.
@@ -1058,17 +1121,17 @@ For each white region that is not the first or the last of its scan line:
    ground, project that point back to the image and measure the distance
    in pixels. This is the expected width :math:`w` [#w]_.
 
-   :math:`w` is large for a near line and small for a far one. This is not
-   something the projection adds. Every camera, and the eye, works like
-   this: a thing that is twice as far away is half as large in the image,
+   :math:`w` is large for a near line and small for a far one, as for
+   every camera and for the eye: a thing that is twice as far away is
+   half as large in the image,
 
    .. math::
 
       w \approx f \cdot \frac{50\ \text{mm}}{\text{distance}} .
 
    With the toy camera (:math:`f = 387` pixels), 50 mm are about 19 pixels
-   at 1 m and about 4 pixels at 5 m. The projection is only the way to
-   compute this number for the place of the region.
+   at 1 m and about 4 pixels at 5 m. The projection is the way to compute
+   this number for the place of the region.
 
    .. image:: figures/spot_test4.png
       :alt: Two bars. In the first the white region is wide, and an arrow under it says 1 m away, w is 19 pixels. In the second the white region is narrow, and the arrow says 5 m away, w is 4 pixels.
@@ -1098,22 +1161,19 @@ region that passes the test, a cross one that fails.
    Test 5 on a real camera image. *Kept*: the white region becomes a line
    spot. *Thrown away*: the code has seen it but makes no line spot from it.
 
-Test 5 does not ask "is this a field line?". It only asks "is there enough
-green on both sides?". So it also throws away some real crossings, as in
-B and C of :numref:`bhper-fig-green-around`. That costs little: every
-field line is crossed by many scan lines, and the lines that are thrown
-away in B and C are kept on another of the three scan lines.
+Test 5 only asks whether there is enough green on both sides. So it also
+throws away some real crossings, as in B and C of
+:numref:`bhper-fig-green-around`. That costs little: every field line is
+crossed by many scan lines, and the lines that are thrown away in B and C
+are kept on another of the three scan lines.
 
 The image is not from the toy and has no calibration here. So the regions
 come from a simple colour threshold, and :math:`w` is the width of the
 left line, which is seen almost straight on.
 
 If all tests pass, the middle of the white region is a spot. It has an
-image position and a ground position.
-
-**The code.** This is the body of the loop over one horizontal scan line.
-Comments that start with ``//>`` are added here; the rest is the code of
-the release.
+image position and a ground position. The listing is the body of the loop
+over one horizontal scan line.
 
 .. code-block:: cpp
    :caption: LinePerceptor.cpp, scanHorizontalScanLines (line 132)
@@ -1169,17 +1229,15 @@ off at the robot's own body and at the field boundary. Its first region
 then does not start at 0, and the border exception does not apply.
 
 **What do the spots look like?** :numref:`bhper-fig-spots` shows them on a
-part of the toy image. A vertical scan line crosses the lines that run
-across the image, so the dark blue spots follow the halfway line and the flat
-parts of the circle. A horizontal scan line crosses the lines that run up
-and down, so the light blue spots follow the steep left side of the circle.
+part of the toy image. The dark blue spots of the vertical scan lines
+follow the halfway line and the flat parts of the circle. The light blue
+spots of the horizontal scan lines follow its steep left side.
 
-The chart on the right is test 6 for the light blue spots. Each dot is one white
-region: its width in pixels, and the image row it is in. The line is
-:math:`w`, the width that a 50 mm line should have in that row. The chart
-shows only the regions that passed, so every dot is inside the band of 20
-pixels around :math:`w`. Most dots are to the right of the line, because a
-scan line that crosses a field line at a slant sees it wider.
+The chart on the right is test 6 for the light blue spots. Each dot is
+one white region that passed: its width in pixels, and the image row it
+is in. The line is :math:`w`, so every dot is inside the band of 20
+pixels around it. Most dots are to the right of the line, because a scan
+line that crosses a field line at a slant sees it wider.
 
 .. figure:: figures/spots.png
    :name: bhper-fig-spots
@@ -1205,16 +1263,29 @@ the image upwards, so everything after that is higher still.
    scan line it goes *away from the robot*. So :math:`w` is a width in the
    first case and a height in the second.
 
-Step 7: from spots to lines
----------------------------
+.. _bhper-shapes:
 
-*Files:* ``LinePerceptor.cpp``; ``Src/Libs/MathBase/LeastSquares.cpp``.
+From spots to lines and a circle
+--------------------------------
 
-Now there are some tens of spots. The perceptor must say which spots are
-one line. It does this while it walks through the scan lines, one spot
-after the other. It keeps a list of *line candidates* and a list of
-*circle candidates*. Each new spot goes through four questions, on the
-ground (:numref:`bhper-fig-spot-flow`).
+Now there are some tens of spots, each with a place on the ground. This
+part works on the ground only, where a field line is straight and the
+centre circle is round. The perceptor sorts the spots into candidates
+while it scans, and fits a line or a circle to each candidate. Then it
+picks the centre circle and makes the list of lines for the
+self-localisation.
+
+.. _bhper-sorting:
+
+Sorting the spots
+~~~~~~~~~~~~~~~~~
+
+*File:* ``LinePerceptor.cpp``.
+
+The perceptor must say which spots are one line. It does this while it
+walks through the scan lines, one spot after the other. It keeps a list of
+*line candidates* and a list of *circle candidates*. Each new spot goes
+through four questions (:numref:`bhper-fig-spot-flow`).
 
 .. figure:: figures/spot_flow.png
    :name: bhper-fig-spot-flow
@@ -1229,15 +1300,15 @@ ground (:numref:`bhper-fig-spot-flow`).
 A spot that joins a circle in question 1 still goes on to question 2, so
 it also ends up in a line candidate.
 
-**Where does it start?** With two empty lists. So for the first spots the
-answer to question 1 is always no: there is no circle candidate to be near.
-The horizontal scan lines are taken from the bottom of the image upwards,
-and :numref:`bhper-fig-spot-start` shows the first four. On scan line 1 the
+**Where does it start?** With two empty lists, so for the first spots
+there is no circle candidate to be near. The horizontal scan lines are
+taken from the bottom of the image upwards, and
+:numref:`bhper-fig-spot-start` shows the first four. On scan line 1 the
 questions are skipped, and each spot becomes a new line candidate with one
-spot (box 4). When scan line 2 begins, each candidate has one spot, so
-questions 1 and 2 say no and question 3 can make a pair. On scan line 3 a
-spot can join such a pair in question 2, and there the first circle
-candidate is made. From scan line 4 on, question 1 has something to test.
+spot (box 4). On scan line 2 each candidate has one spot, so only
+question 3 can say yes, and it makes a pair. On scan line 3 a spot can
+join such a pair in question 2, and there the first circle candidate is
+made. From scan line 4 on, question 1 has something to test.
 
 .. figure:: figures/spot_start.png
    :name: bhper-fig-spot-start
@@ -1252,40 +1323,41 @@ The vertical scan lines come after the horizontal ones, from left to right.
 They start again with an empty list of line candidates, but they keep the
 circle candidates of the horizontal scan.
 
-**Where do circle candidates come from?** For each image both lists start
-empty. A circle candidate is made in one place only, the box "try a
-new circle" in :numref:`bhper-fig-spot-flow`. When a spot joins a line
-candidate and no circle took it in question 1, the code fits a circle
+**Where do circle candidates come from?** From one place only, the box
+"try a new circle" in :numref:`bhper-fig-spot-flow`. When a spot joins a
+line candidate and no circle took it in question 1, the code fits a circle
 through the spots of that line and the new spot. If the spots are at most
 150 mm from this circle on average, the circle is a new circle candidate.
 So each circle candidate begins as a copy of the spots of one line
 candidate, at least three. Later spots join it through question 1.
 
-**How does the code know whether the spots are a circle or a line?** In
-this step it does not know yet. A spot can be in a line candidate and in a
-circle candidate at the same time. And the test for a new circle is weak:
-a very large circle also fits spots that lie almost on a straight line.
-The decision comes in Step 8. There the robot uses what it knows about the
-real centre circle: its radius is 1475 mm. A candidate with another
-radius, with fewer than 10 spots, or with spots on only a short piece of
-the ring is thrown away. The best one that is left is then checked in the
-image.
+**How does the code know whether the spots are a circle or a line?** Here
+it does not know yet. A spot can be in a line candidate and in a circle
+candidate at the same time. And the test for a new circle is weak: a very
+large circle also fits spots that lie almost on a straight line. The
+decision comes :ref:`later <bhper-circle-pick>`, from the known radius of
+the real centre circle.
 
-**The code.** The four questions are one block inside the loop over the spots. The vertical scan has the same block.
+The four questions are one block inside the loop over the spots. The
+vertical scan has the same block.
 
 .. code-block:: cpp
    :caption: LinePerceptor.cpp, scanHorizontalScanLines (line 175)
 
    bool circleFitted = false, lineFitted = false;
+   //> Question 1. getDistance of a circle candidate is | ||c - p|| - r |, and addSpot fits the circle again.
    for(CircleCandidate& candidate : circleCandidates)
    {
      if(candidate.getDistance(thisSpot.field) <= maxCircleFittingError)
      {
        candidate.addSpot(thisSpot.field);
        circleFitted = true;
+       //> A spot joins one circle at most.
        break;
      }
    }
+   //> Question 2. getDistance of a line candidate is |n . p - c|. isSegmentValid is the white check between
+   //> this spot and the last spot of the candidate.
    for(Candidate& candidate : candidates)
    {
      if(candidate.spots.size() > 1 &&
@@ -1294,8 +1366,10 @@ image.
      {
        if(!circleFitted)
        {
+         //> A new circle from the spots of the line and the new spot ...
          circleCandidates.emplace_back(candidate, thisSpot.field);
          if(circleCandidates.back().calculateError() > maxCircleFittingError)
+           //> ... thrown away at once if the spots do not lie on it.
            circleCandidates.pop_back();
          else
          {
@@ -1314,6 +1388,8 @@ image.
      }
    }
    // ...
+   //> Question 3, with the spots of the scan line below. The two spots must be more above each other than
+   //> beside each other, because a horizontal scan looks for lines that run up the image.
    for(const Spot& spot : spotsH[scanLineId - 1])
    {
      Candidate& candidate = candidates[spot.candidate];
@@ -1328,14 +1404,9 @@ image.
      }
    }
    // ...
+   //> Box 4: a new line candidate with one spot.
    thisSpot.candidate = static_cast<unsigned int>(candidates.size());
    candidates.emplace_back(&thisSpot);
-
-- The first loop is question 1. ``getDistance`` of a circle candidate is :math:`\big|\,\lVert c - p \rVert - r\,\big|`, and ``addSpot`` fits the circle again. ``break``: a spot joins one circle at most.
-- The second loop is question 2. ``getDistance`` of a line candidate is :math:`|n \cdot p - c|`. ``isSegmentValid`` is the white check between this spot and the last spot of the candidate.
-- Inside it, ``circleCandidates.emplace_back(candidate, thisSpot.field)`` builds a new circle from the spots of the line and the new spot. ``pop_back()`` throws it away at once if the spots do not lie on it.
-- The third loop is question 3. ``spotsH[scanLineId - 1]`` are the spots of the scan line below. The comparison of the two ``getAbsoluteDeviation`` calls says: the two spots must be more above each other than beside each other, because a horizontal scan looks for lines that run up the image.
-- The last two lines are question 4.
 
 .. figure:: figures/fitting.png
    :name: bhper-fig-fitting
@@ -1349,13 +1420,55 @@ image.
 
 The first circle in :numref:`bhper-fig-fitting` is a bad guess from a few
 spots. Pieces of the circle are first found as short "lines". The result
-panel shows what remains after Steps 8 and 9.
+panel shows what remains at the end of this part.
 
-**How is a line stored, and why in this way?** Look at what the code does
-with a line candidate. Again and again it asks one thing: how far is this
-new spot from the line? This is question 2. So the line should be stored
-in a form that makes this distance cheap. The form must also work for a
-line in any direction, because the robot sees the lines from all sides.
+**The white check.** Two spots are joined only if the image between them
+is white. The code walks along the straight image segment between them in
+steps of at most 20 pixels. Each sampled pixel is projected to the ground,
+two reference points are taken 100 mm to both sides of the line (up to 150
+mm for far points) and projected back into the image, and the pixel is
+tested with :eq:`bhper-white` against the mean of the two references. At
+most a quarter of the samples may fail.
+
+**Why this test?** Without it, two spots on two different lines could be
+joined if they are close on the ground. And the reference "100 mm beside
+the line, on the ground" is always carpet, at any distance and from any
+view. A reference that is "5 pixels beside the line in the image" would be
+carpet near the robot and another line far away.
+
+**From a candidate to a line.** A candidate becomes a line if it has at
+least 4 spots and its first and last spot are at least 150 mm apart. Then
+two more functions work on its ends:
+
+- ``extendLines`` walks from both ends outwards in steps of 2 pixels as
+  long as the image is white, so the line also covers the piece between
+  the last spot and the true end.
+- ``trimLine`` walks from both ends inwards and measures the width of the
+  white across the line. If it is wider than 100 mm on the ground (2 times
+  the line width), this piece is cut off. The header says that this is for
+  "lines extended by robots".
+
+The line that is given out is the segment between the first and the last
+point. The fitted line is only used to decide which spots belong
+together.
+
+**What the toy leaves out.** The toy has the incremental clustering, both
+fits and a simple white check (a fixed brightness limit in place of
+:eq:`bhper-white`). It has no jumps over short regions, no robots or
+balls, no ``extendLines`` and no ``trimLine``, and it does not merge the
+lines of the two scan directions.
+
+.. _bhper-line-fit:
+
+How a line is stored and fitted
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*File:* ``Src/Libs/MathBase/LeastSquares.cpp``, ``LineFitter``.
+
+Question 2 asks one thing again and again: how far is this new spot from
+the line? So a line candidate should store its line in a form that makes
+this distance cheap. The form must also work for a line in any direction,
+because the robot sees the lines from all sides.
 :numref:`bhper-fig-line-ways` compares three forms for one line that lies
 almost across in front of the robot.
 
@@ -1384,12 +1497,11 @@ almost across in front of the robot.
    right.
 
 In the code a line candidate holds ``n0``, ``d`` (our :math:`n` and
-:math:`c`) and the list of its spots. The distance of a spot works like
-this (:numref:`bhper-fig-line-store`). For a point :math:`p`, the product
-:math:`n \cdot p` says how far :math:`p` is in the direction :math:`n`. All
-points of the line give the same number, :math:`c`. For any other point,
-:math:`|n \cdot p - c|` is its distance from the line, and this is what
-question 2 compares with 50 mm.
+:math:`c`) and the list of its spots. For a point :math:`p`, the product
+:math:`n \cdot p` says how far :math:`p` is in the direction :math:`n`
+(:numref:`bhper-fig-line-store`). All points of the line give the same
+number, :math:`c`. For any other point, :math:`|n \cdot p - c|` is its
+distance from the line, and this is what question 2 compares with 50 mm.
 
 .. figure:: figures/line_store.png
    :name: bhper-fig-line-store
@@ -1403,22 +1515,20 @@ question 2 compares with 50 mm.
 :math:`p_1, \dots, p_k` of a candidate. The line goes through the mean
 :math:`\bar p` of the spots, so only its direction is open.
 
-**What is M, in plain words?** The spots of a line are a long, thin cloud.
-The fitter wants to know in which direction the cloud is thin, because
-this direction is :math:`n`. So it needs a way to measure how wide the
-cloud is in a direction. :math:`M` is this measuring tool. It is a small
-table of 2 by 2 numbers that is made once from the spots. Give it a
-direction, and it gives back one number: large if the cloud is wide in
-this direction, small if it is narrow.
+**What is M, in plain words?** The spots of a line are a long, thin cloud,
+and the direction in which the cloud is thin is :math:`n`. So the fitter
+needs a way to measure how wide the cloud is in a direction. :math:`M` is
+this measuring tool: a table of 2 by 2 numbers that is made once from the
+spots. Give it a direction, and it gives back one number, large if the
+cloud is wide in this direction and small if it is narrow.
 
 Think of a ruler that lies in the direction you ask about
 (:numref:`bhper-fig-width-ruler`). Each spot drops straight onto the
-ruler. Along the cloud the marks on the ruler are far apart, and the number
-is large. Across the cloud the marks are close together, and the number is
-small. The fit looks for the direction with the smallest number, and this
-direction is :math:`n`. The line itself runs at a right angle to
-:math:`n`, through the mean. It is the light blue band in the figure, and it runs
-along the cloud, like the ruler on the left.
+ruler. Along the cloud the marks are far apart, and the number is large.
+Across the cloud the marks are close together, and the number is small.
+The direction with the smallest number is :math:`n`. The line itself runs
+at a right angle to :math:`n`, through the mean: the light blue band in
+the figure.
 
 .. figure:: figures/width_ruler.png
    :name: bhper-fig-width-ruler
@@ -1444,21 +1554,21 @@ Now the same in formulas. :math:`M` is called the scatter matrix:
 **Why can this formula do the measuring with the ruler?** Three small
 steps show it.
 
-*One spot.* Think of the ruler as a number line. It lies through the mean,
-the mean is at 0, and the numbers grow in the direction
-:math:`u = (u_x, u_y)`, an arrow of length 1. Dropping a point straight
+*One spot.* Think of the ruler as a number line through the mean. The
+mean is at 0, and the numbers grow in the direction
+:math:`u = (u_x, u_y)`, an arrow of length 1. Dropping a spot straight
 onto the ruler turns its place on the ground into one number, the place of
 its mark.
 
 Dropping has one simple property: steps add up. Each step on the ground
-moves the mark by a fixed amount, and it does not matter where the step
-starts. So it is enough to know what one step of length 1 does
+moves the mark by a fixed amount, wherever the step starts. So it is
+enough to know what one step of length 1 does
 (:numref:`bhper-fig-ruler-steps`).
 
-- One step in :math:`x` moves the mark by :math:`u_x`. Why? The step and
-  :math:`u` both have length 1, so the picture is symmetric. Dropping the
+- One step in :math:`x` moves the mark by :math:`u_x`. The step and
+  :math:`u` both have length 1, so the picture is symmetric: dropping the
   step onto :math:`u` gives the same length as dropping :math:`u` onto the
-  :math:`x` axis, and that is just the :math:`x` part of :math:`u`.
+  :math:`x` axis, and that is the :math:`x` part of :math:`u`.
 - One step in :math:`y` moves the mark by :math:`u_y`, for the same
   reason.
 
@@ -1497,11 +1607,11 @@ over all spots is
 
    \sum_i s_i^2 \;=\; u_x^2 \sum_i \Delta x_i^2 \;+\; 2\, u_x u_y \sum_i \Delta x_i \Delta y_i \;+\; u_y^2 \sum_i \Delta y_i^2 .
 
-Look at the right side. The spots are only inside the three sums, and the
-three sums do not depend on the ruler. The direction of the ruler is only
-in the factors in front. So the fitter adds up the three sums once. After
-that it gets the number for any ruler from them and does not need the
-spots again. :math:`M` is the table that holds these three sums:
+The spots are only inside the three sums, and the three sums do not
+depend on the ruler. The direction of the ruler is only in the factors in
+front. So the fitter adds up the three sums once, and after that it gets
+the number for any ruler without the spots. :math:`M` is the table that
+holds these three sums:
 
 .. math::
 
@@ -1509,7 +1619,7 @@ spots again. :math:`M` is the table that holds these three sums:
    \qquad
    \sum_i s_i^2 = u^\top M u .
 
-The two formulas with :math:`M` are only short ways to write this.
+The two formulas with :math:`M` are short ways to write this.
 :math:`\sum_i (p_i - \bar p)(p_i - \bar p)^\top` in :eq:`bhper-tls` says
 "make the three sums", and :math:`u^\top M u` says "put the direction in
 front of them, as in the line above". In the code the three sums are
@@ -1566,11 +1676,11 @@ for every direction. Its name is *total* least squares.
    fit of B-Human. Right: the usual fit, which makes only the :math:`y`
    distances small.
 
-**The code of the fit.**
-
 .. code-block:: cpp
    :caption: Src/Libs/MathBase/LeastSquares.cpp, LineFitter::fit (line 15)
 
+   //> The fitter does not store the spots. It stores five sums: of x, y, x^2, y^2 and xy. Adding a spot only
+   //> adds to these sums, so a fit costs the same for 4 spots and for 40.
    const auto sum = this->sum.col(0);   // (sum(x), sum(y))
    const auto sum2 = this->sum.col(1);  // (sum(x^2), sum(y^2))
    const float sumXY = this->sum(0, 2); // sum(xy)
@@ -1578,67 +1688,36 @@ for every direction. Its name is *total* least squares.
 
    // Calculate mean, variance and covariance
    const Vector2f mean(sum * nInv);
+   //> var and covXY are the entries of M, from the identity sum((x - mean)^2) = sum(x^2) - (sum(x))^2 / k.
    const Vector2f var(sum2 - nInv * sum.cwiseProduct(sum)); // (var_x * count, var_y * count)
    const float covXY = sumXY - nInv * sum.x() * sum.y();    // cov_xy * count
 
    // Calculate the eigen decomposition of the covariance matrix
+   //> computeDirect solves the 2 x 2 eigenproblem with a closed formula.
    const Eigen::SelfAdjointEigenSolver<Matrix2f> solver(Eigen::SelfAdjointEigenSolver<Matrix2f>().computeDirect((Matrix2f() << var.x(), covXY, covXY, var.y()).finished()));
    // ...
    const auto& eigenValues = solver.eigenvalues();
 
    // n0 is the eigenvector with the smaller eigenvalue
    n0 = solver.eigenvectors().col(eigenValues[0] < eigenValues[1] ? 0 : 1);
+   //> n0 and d are the n and c of the text.
    d = n0.dot(mean);
 
-- The fitter does not store the spots. It stores five sums: of :math:`x`, :math:`y`, :math:`x^2`, :math:`y^2` and :math:`xy`. Adding a spot only adds to these sums, so a fit costs the same for 4 spots and for 40.
-- ``var`` and ``covXY`` are the entries of the scatter matrix :math:`M` of :eq:`bhper-tls`, built from the sums with the identity :math:`\sum (x - \bar x)^2 = \sum x^2 - \tfrac1k (\sum x)^2`.
-- ``computeDirect`` solves the :math:`2 \times 2` eigenproblem with a closed formula.
-- ``n0`` and ``d`` are the :math:`n` and :math:`c` of the text.
+.. [#dot] This way to see the product, as a number line with the two unit
+   steps dropped onto it, is from the lesson "Dot products and duality"
+   (chapter 9 of *Essence of linear algebra*) by 3Blue1Brown,
+   https://www.3blue1brown.com/lessons/dot-products.
 
-**The white check.** Two spots are joined only if the image between them
-is white. The code walks along the straight image segment between them in
-steps of at most 20 pixels. Each sampled pixel is projected to the ground,
-two reference points are taken 100 mm to both sides of the line (up to 150
-mm for far points) and projected back into the image, and the pixel is
-tested with :eq:`bhper-white` against the mean of the two references. At
-most a quarter of the samples may fail.
+.. _bhper-circle-fit:
 
-**Why this test?** Without it, two spots on two different lines could be
-joined if they are close on the ground. And the reference "100 mm beside
-the line, on the ground" is always carpet, at any distance and from any
-view. A reference that is "5 pixels beside the line in the image" would be
-carpet near the robot and another line far away.
+How a circle is fitted
+~~~~~~~~~~~~~~~~~~~~~~
 
-**From a candidate to a line.** A candidate becomes a line if it has at
-least 4 spots and its first and last spot are at least 150 mm apart. Then
-two more functions work on its ends:
+*File:* ``Src/Libs/MathBase/LeastSquares.cpp``, ``CircleFitter``.
 
-- ``extendLines`` walks from both ends outwards in steps of 2 pixels as
-  long as the image is white, so the line also covers the piece between
-  the last spot and the true end.
-- ``trimLine`` walks from both ends inwards and measures the width of the
-  white across the line. If it is wider than 100 mm on the ground (2 times
-  the line width), this piece is cut off. The header says that this is for
-  "lines extended by robots".
-
-The line that is given out is the segment between the first and the last
-point. The fitted line :math:`(n, c)` is only used to decide which spots
-belong together.
-
-**What the toy leaves out.** The toy has the incremental clustering, both
-fits and a simple white check (a fixed brightness limit, not
-:eq:`bhper-white`). It has no jumps over short regions, no robots or
-balls, no ``extendLines`` and no ``trimLine``, and it does not merge the
-lines of the two scan directions.
-
-Step 8: the centre circle
--------------------------
-
-*File:* ``LinePerceptor.cpp``, function ``update(CirclePercept&)``.
-
-**The circle fit.** The fitter must find a centre and a radius for the
-spots of a circle candidate. It uses a closed formula. With
-:math:`u_i = p_i - \bar p`, the arrow from the mean to spot :math:`i`:
+The fitter must find a centre and a radius for the spots of a circle
+candidate. It uses a closed formula. With :math:`u_i = p_i - \bar p`, the
+arrow from the mean to spot :math:`i`:
 
 .. math::
    :label: bhper-circle
@@ -1739,11 +1818,10 @@ almost the same. But without the square root the equations are linear and
 need no iteration. That matters because the circle is fitted again for
 every new spot.
 
-**The code of the fit.**
-
 .. code-block:: cpp
    :caption: Src/Libs/MathBase/LeastSquares.cpp, CircleFitter::fit (line 43)
 
+   //> Twice the determinant of M. If it is zero the spots are on one straight line, and there is no circle.
    const float divisor = 2.f * (var.x() * var.y() - sqr(covXY));
    if(Approx::isZero(divisor))
      return false;
@@ -1755,24 +1833,41 @@ every new spot.
                       coeff2, (coeff1 - 3.f * sum2.y() - sum2.x())
                      ).finished());
 
+   //> m2 / divisor is M^-1 / 2, written out for a 2 x 2 matrix.
    const Matrix2f m2((Matrix2f() <<
                       var.y(), -covXY,
                       -covXY, var.x()
                      ).finished());
 
+   //> sum3 + m1 * mean is the weighted sum of the formula (see below). c is the arrow m.
    const Vector2f c(m2 * ((sum3 + m1 * mean) / divisor));
 
+   //> The centre and the radius of the formula.
    center = c + mean;
    radius = std::sqrt(c.squaredNorm() + nInv * var.sum());
 
-- The lines before this excerpt are the same as in the line fitter, with two more sums: ``sum3`` holds :math:`\sum x (x^2 + y^2)` and :math:`\sum y (x^2 + y^2)`.
-- ``divisor`` is twice the determinant of :math:`M`. If it is zero the spots are on one straight line, and there is no circle.
-- ``m2 / divisor`` is :math:`\tfrac12 M^{-1}`, written out for a :math:`2 \times 2` matrix.
-- ``sum3 + m1 * mean`` is the sum :math:`\sum_i u_i \lVert u_i \rVert^2` of :eq:`bhper-circle`. The code gets it from the sums of the uncentred points; ``m1`` holds the correction terms for moving the origin to the mean. I checked with numbers that the two are equal.
-- The last two lines are the centre and the radius of :eq:`bhper-circle`.
+The lines before this excerpt are the same as in the line fitter, with
+two more sums: ``sum3`` holds :math:`\sum x (x^2 + y^2)` and
+:math:`\sum y (x^2 + y^2)`. The code gets the weighted sum of
+:eq:`bhper-circle` from the sums of the uncentred points, and ``m1``
+holds the correction terms for moving the origin to the mean. I checked
+with numbers that the two are equal.
 
-**Which candidate is the circle?** After both scans the perceptor goes
-through the circle candidates. A candidate can be the centre circle if
+.. [#alg] A circle with centre :math:`a` and radius :math:`r` is
+   :math:`\lVert p \rVert^2 - 2 a \cdot p + (\lVert a \rVert^2 - r^2) = 0`.
+   This expression is linear in :math:`a` and in the last bracket. The fit
+   makes the sum of its squares over all spots small.
+
+.. _bhper-circle-pick:
+
+Which candidate is the centre circle?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+*File:* ``LinePerceptor.cpp``, function ``update(CirclePercept&)``.
+
+After both scans the perceptor goes through the circle candidates. Now it
+uses what it knows about the real centre circle. A candidate can be the
+centre circle if
 
 - it has at least 10 spots,
 - the spots cover more than 45° of the circle, as seen from its centre,
@@ -1796,15 +1891,15 @@ image, in three ways.
    the straight segment between the first and the last spot must be at
    least 150 mm, and a circle must fit them better than a straight line.
 
-**The code.**
-
 .. code-block:: cpp
    :caption: LinePerceptor.cpp, update(CirclePercept&) (line 55)
 
    for(CircleCandidate& candidate : circleCandidates)
    {
+     //> Drops spots that are nearer than 200 mm to the centre of the candidate.
      candidate.removeSpotsCloseToCenter(minSquaredSpotToCircleCenterDistance);
 
+     //> The four tests: 10 spots, 45 degrees, radius, error.
      if(candidate.fieldSpots.size() >= minSpotsOnCircle &&
         candidate.circlePartInImage() > minCircleAngleBetweenSpots &&
         getAbsoluteDeviation(candidate.radius, theFieldDimensions.centerCircleRadius) <= maxCircleRadiusDeviation &&
@@ -1819,6 +1914,8 @@ image, in three ways.
      }
    }
 
+   //> The cheap tests on the ground ran for every candidate. The tests that read the image run once, for the
+   //> best one, and && stops at the first test that fails.
    // time intensive checks
    float lineError;
    if(checkCandidate && correctCircle(bestCandidate) &&
@@ -1831,15 +1928,11 @@ image, in three ways.
        circlePercept.pos = bestCandidate.center;
        circlePercept.wasSeen = true;
        markLinesOnCircle(bestCandidate.center);
+       //> A point straight ahead, (distance, 0). The covariance of the circle is the covariance of that point.
        const Vector2f virtualPosForCovariance(bestCandidate.getAverageDistanceToFieldSpots(), 0.f);
        circlePercept.cov = theMeasurementCovariance.computeForRelativePosition(virtualPosForCovariance);
        return;
      }
-
-- The ``if`` with four conditions is the list of four tests: 10 spots, 45°, radius, error.
-- ``removeSpotsCloseToCenter`` drops spots that are nearer than 200 mm to the centre of the candidate.
-- The comment "time intensive checks" explains the order. The cheap tests on the ground run for every candidate. The tests that read the image run once, for the best one. ``&&`` stops at the first test that fails.
-- ``virtualPosForCovariance`` is a point straight ahead, ``(distance, 0)``. The covariance of the circle is the covariance of that point.
 
 .. figure:: figures/circle_check.png
    :name: bhper-fig-circlecheck
@@ -1868,18 +1961,10 @@ radius) get the mark ``belongsToCircle``. They are the short "lines" of
 and it is at a known place. One sight of it gives the robot's distance and
 direction to the centre of the field. No single line can do that.
 
-.. [#dot] This way to see the product, as a number line with the two unit
-   steps dropped onto it, is from the lesson "Dot products and duality"
-   (chapter 9 of *Essence of linear algebra*) by 3Blue1Brown,
-   https://www.3blue1brown.com/lessons/dot-products.
+.. _bhper-field-lines:
 
-.. [#alg] A circle with centre :math:`a` and radius :math:`r` is
-   :math:`\lVert p \rVert^2 - 2 a \cdot p + (\lVert a \rVert^2 - r^2) = 0`.
-   This expression is linear in :math:`a` and in the last bracket. The fit
-   makes the sum of its squares over all spots small.
-
-Step 9: clean up the lines
---------------------------
+The lines that are handed on
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/FieldPerceptors/FieldLinesProvider.cpp``.
 
@@ -1913,7 +1998,8 @@ the direction of the line on the ground. For a line that points away from
 the robot this factor is 1. For a line that runs across it is 0, so such a
 line is never removed by this test.
 
-Each line that stays gets its length, its direction and a covariance.
+Each line that stays gets its length, its direction and a covariance. The
+lines are sorted, the longest first.
 
 **Where on the line is the covariance computed?** At a point between the
 centre of the segment and the point of the segment that is nearest to the
@@ -1926,7 +2012,7 @@ robot (:numref:`bhper-fig-line-cov-point`):
 The nearer part of a line is measured better than the far part: in the
 view from above, the image gets coarse far away, because one pixel covers
 more ground there. The weights of 0.4 and 0.6 say that the near part
-counts more. The lines are sorted, the longest first.
+counts more.
 
 .. figure:: figures/line_cov_point.png
    :name: bhper-fig-line-cov-point
@@ -1937,26 +2023,38 @@ counts more. The lines are sorted, the longest first.
    from above. *Nearest* is where the line is closest to the robot,
    *centre* is the middle of the segment, *used* is the mix of the two.
 
-**The code.** These lines fill one line of the output.
-
 .. code-block:: cpp
    :caption: FieldLinesProvider.cpp, line 120
 
    pLine.first = firstInField;
    pLine.last = lastInField;
    pLine.length = (firstInField - lastInField).norm();
+   //> The direction of the normal of the line: the direction of the line, turned left by 90 degrees.
    pLine.alpha = Vector2f(pLine.last - pLine.first).rotateLeft().angle();
    const Vector2f linePerceptCenter = (pLine.first + pLine.last) * 0.5f;
+   //> A perpendicular from the robot's origin onto the segment. If its foot is outside the segment, the nearer
+   //> end is taken.
    const Vector2f linePerceptClosestPoint = Geometry::getOrthogonalProjectionOfPointOnEdge(pLine.first, pLine.last - pLine.first, Vector2f(0.f,0.f));
+   //> centerWeighting is 0.4, so this is 0.6.
    float closestWeighting = 1.f - centerWeighting;
+   //> The covariance at the mixed point.
    pLine.cov = theMeasurementCovariance.computeForRelativePosition(linePerceptCenter*centerWeighting + linePerceptClosestPoint*closestWeighting);
 
-- ``alpha`` is the direction of the *normal* of the line: the direction of the line, turned left by 90°.
-- ``getOrthogonalProjectionOfPointOnEdge(..., Vector2f(0.f, 0.f))`` drops a perpendicular from the robot's origin onto the segment. If the foot is outside the segment, the nearer end is taken.
-- ``centerWeighting`` is 0.4, so ``closestWeighting`` is 0.6. The last line asks the model of :eq:`bhper-cov` for the covariance at the mixed point.
+.. _bhper-landmarks:
 
-Step 10: line crossings
------------------------
+Landmarks
+---------
+
+The lines and the circle are shapes on the ground. This part makes three
+things that say more about where the robot is. A crossing of two lines is
+a point with a type. The circle with the halfway line is a whole pose.
+The penalty mark is a point that the line detector cannot find, so it has
+its own detector.
+
+.. _bhper-crossings:
+
+Line crossings
+~~~~~~~~~~~~~~
 
 *Files:* ``Src/Modules/Perception/FieldPerceptors/IntersectionsCandidatesProvider.cpp``,
 ``IntersectionsClassifier.cpp``.
@@ -1991,8 +2089,6 @@ pixels in width and half of that in height. So beyond 2.25 m it covers
 64 × 32 pixels, and for a crossing at the robot's feet 256 × 128 pixels.
 Parts outside the image are filled with the value 128.
 
-**The code of the patch.**
-
 .. code-block:: cpp
    :caption: IntersectionsCandidatesProvider.cpp, generatePatch (line 154)
 
@@ -2001,6 +2097,7 @@ Parts outside the image are filled with the value 128.
    const unsigned int maxCutoutFactor = 8; // max factor of patchSize for image cutout
    // take bigger image cutout around intersection for down sampling to patchSize
    ASSERT(maxCutoutFactor >= stretchingFactor);
+   //> normFactor is 4500 and patchSize is 32. This is the factor of the text, between 2 and 8.
    const unsigned int inputResize = std::clamp(static_cast<unsigned>(ceilf(normFactor / distanceToIntersection)), stretchingFactor, maxCutoutFactor);
    const unsigned int inputSize = patchSize * inputResize; // This is so that distant intersections do not appear too small in the patch
    const unsigned int tempOutputSize = patchSize * stretchingFactor; // Size of the patch that gets stretched
@@ -2009,13 +2106,14 @@ Parts outside the image are filled with the value 128.
    Image<PixelTypes::GrayscaledPixel> firstPatch(tempOutputSize, tempOutputSize);
 
    // extract patch
+   //> Cuts a square of inputSize pixels from the Y image and scales it to 64 x 64.
    PatchUtilities::extractPatch(center.cast<int>(), Vector2i(inputSize, inputSize), Vector2i(tempOutputSize, tempOutputSize), theECImage.grayscaled, firstPatch);
 
    // The patch height is 64p. But we need a 32x32 patch. So we cut off the first and last 16 pixels to get the center.
 
-- ``normFactor`` is 4500 and ``patchSize`` is 32. ``inputResize`` is the factor of the text, between 2 and 8.
-- ``extractPatch`` cuts a square of ``inputSize`` pixels from the Y image and scales it to 64 × 64.
-- Then, as the last comment says, only the middle 32 rows are kept, and (in the lines after this excerpt) every second column. The result is 32 × 32 pixels that show an area twice as wide as high.
+After this excerpt the code keeps only the middle 32 rows, as its last
+comment says, and every second column. The result is 32 × 32 pixels that
+show an area twice as wide as high.
 
 .. figure:: figures/patches.png
    :name: bhper-fig-patches
@@ -2041,8 +2139,6 @@ a T. Else if X is at least 0.9, an X. And if no class is sure, the guess
 from the geometry is kept. So the network can correct the geometry, but
 it does not have to decide.
 
-**The code of the decision.**
-
 .. code-block:: cpp
    :caption: IntersectionsClassifier.cpp, line 105
 
@@ -2052,6 +2148,8 @@ it does not have to decide.
    float t = network.output(0)[2];
    float x = network.output(0)[3];
 
+   //> threshold is 0.8 (intersectionsClassifier.cfg). Removing a candidate needs 0.9, more than a change of
+   //> the type, so a crossing is only removed when the network is very sure.
    if(none >= threshold + 0.1f)
      return false;
    if(l >= threshold)
@@ -2074,17 +2172,14 @@ it does not have to decide.
    // If no prediction passes the threshold, take the original prediction by the IntersectionsCandidatesProvider.
    return true;
 
-- ``threshold`` is 0.8 (``intersectionsClassifier.cfg``).
-- ``return false`` removes the candidate. It needs more certainty (0.9) than a change of the type, so a crossing is only removed when the network is very sure.
-- An X also needs 0.9. The comment gives the reason in the authors' words.
-- The last ``return true`` keeps the candidate with the type that the geometry gave it.
-
 Each crossing also gets directions: for an L the two arms, for a T the
 stem and the bar. The position and the covariance come from the
-projection of the crossing point (Step 2).
+projection of the crossing point.
 
-Step 11: the centre circle with the halfway line
-------------------------------------------------
+.. _bhper-circle-line:
+
+The centre circle with the halfway line
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 *File:* ``Src/Modules/Perception/FieldFeatures/CenterCircleWithLinePerceptor.cpp``.
 
@@ -2112,22 +2207,25 @@ circle, and the variance of the angle from the line, as
 :math:`\arctan\!\big(\sqrt{4 \sigma^2 / \ell^2}\big)^2` with the length
 :math:`\ell` of the line (at least one circle diameter) [#ang]_.
 
-**The code.**
-
 .. code-block:: cpp
    :caption: CenterCircleWithLinePerceptor.cpp, computeFeature (line 92)
 
    Vector2f lineDirection = halfwayLine.direction;
    lineDirection.rotateLeft();
+   //> The feature as the robot sees it: at the centre of the circle, with its x axis at a right angle to the
+   //> halfway line. On the field this is the pose of the centre mark, which looks along the field.
    Pose2f perceivedPose(lineDirection.angle(), centerCirclePosition);
    centerCircleWithLine = perceivedPose;
    // Compute covariance:
    Pose2f computedRobotPose;
    centerCircleWithLine.isValid = true;
+   //> Computes the two robot poses that fit and writes the nearer one to computedRobotPose.
    if(centerCircleWithLine.pickMorePlausiblePose(theWorldModelPrediction.robotPose, computedRobotPose))
    {
      const float c = std::cos(computedRobotPose.rotation);
      const float s = std::sin(computedRobotPose.rotation);
+     //> Turns the two covariances from robot coordinates into field coordinates. There the halfway line runs
+     //> along y, so the line fixes x and the circle fixes y.
      const Matrix2f angleRotationMatrix = (Matrix2f() << c, -s, s, c).finished();
      const Matrix2f covXR = angleRotationMatrix * halfwayLineCov * angleRotationMatrix.transpose();
      const Matrix2f covY = angleRotationMatrix * centerCircleCovariance * angleRotationMatrix.transpose();
@@ -2135,6 +2233,7 @@ circle, and the variance of the angle from the line, as
      const float yVariance = covY(1, 1);  // Depends on circle center
      const float sqrLineLength = std::max(sqr(2 * theFieldDimensions.centerCircleRadius), halfwayLine.direction.squaredNorm());
      const float angleVariance = sqr(std::atan(std::sqrt (4.f * xVariance / sqrLineLength)));
+     //> Only a diagonal: the three variances of x, y and the angle.
      centerCircleWithLine.covOfAbsoluteRobotPose << xVariance, 0.f, 0.f, 0.f, yVariance, 0.f, 0.f, 0.f, angleVariance;
    }
    else
@@ -2142,23 +2241,19 @@ circle, and the variance of the angle from the line, as
      centerCircleWithLine.isValid = false;
    }
 
-- ``perceivedPose`` is the feature as the robot sees it: at the centre of the circle, turned so that its :math:`x` axis is at a right angle to the halfway line. On the field this is the pose of the centre mark, which looks along the field.
-- ``pickMorePlausiblePose`` computes the two robot poses that fit and writes the nearer one to ``computedRobotPose``.
-- ``angleRotationMatrix`` turns the two covariances from robot coordinates into field coordinates. In field coordinates the halfway line runs along :math:`y`, so the line fixes :math:`x` (``covXR(0, 0)``) and the circle fixes :math:`y` (``covY(1, 1)``).
-- The last matrix has only a diagonal: the three variances of :math:`x`, :math:`y` and the angle.
-
-**A difference to the documentation.** The documentation also describes a
-feature made of the penalty mark and a line of the penalty area. It does
-not exist in this release. The centre circle with the halfway line is the
-only field feature.
+The documentation also describes a feature made of the penalty mark and a
+line of the penalty area. It does not exist in this release, so the
+centre circle with the halfway line is the only field feature.
 
 .. [#ang] :math:`\sigma^2` is the variance of the position across the
    line. If each end of a line of length :math:`\ell` is wrong by
    :math:`\sigma` in opposite directions, the line turns by
    :math:`\arctan(2 \sigma / \ell)`. The formula is the square of this.
 
-Step 12: the penalty mark
--------------------------
+.. _bhper-mark:
+
+The penalty mark
+~~~~~~~~~~~~~~~~
 
 *Files:* ``Src/Modules/Perception/FieldPerceptors/PenaltyMarkRegionsProvider.cpp``,
 ``Src/Modules/Perception/MultiPerceptors/BallAndPenaltyMarkPerceptor.cpp``.
@@ -2184,11 +2279,10 @@ pixels become 255. The network ``multihead`` gives three probabilities:
 nothing, penalty mark, ball. With a probability of at least 0.90 the
 candidate is the penalty mark.
 
-**The code of Stage 2.**
-
 .. code-block:: cpp
    :caption: BallAndPenaltyMarkPerceptor.cpp, line 243
 
+   //> Six outputs: three probabilities, then a ball position and a ball radius in pixels of the patch.
    const float predNegatives = multihead.output(0)[0];
    const float predPenalty = multihead.output(0)[1];
    const float predBall = multihead.output(0)[2];
@@ -2196,22 +2290,23 @@ candidate is the penalty mark.
    // predict ball position if poss for ball is high enough
    if(predBall >= guessedThreshold && predBall - predNegatives >= 0)
    {
+     //> The ball part. Back to image pixels: stepSize is the number of image pixels per patch pixel.
      ballPosition.x() = (multihead.output(0)[3] - patchSize / 2) * stepSize + ballSpot.x();
      ballPosition.y() = (multihead.output(0)[4] - patchSize / 2) * stepSize + ballSpot.y();
      predRadius = (multihead.output(0)[5] * stepSize);
      // ...
    }
+   //> The penalty mark. penaltyThreshold is 0.90.
    else if(predPenalty >= penaltyThreshold)
    {
+     //> The centre of the candidate region: the network says whether this is a mark, and stage 1 said where.
      penaltyPosition.x() = static_cast<float>(ballSpot.x());
      penaltyPosition.y() = static_cast<float>(ballSpot.y());
      // ...
    }
 
-- The network has six outputs: three probabilities, then a ball position and a ball radius in pixels of the patch.
-- The first branch is the ball part. It turns the position in the patch back into image pixels (``stepSize`` is the number of image pixels per patch pixel).
-- The second branch is the penalty mark. ``penaltyThreshold`` is 0.90. The position is simply ``ballSpot``, the centre of the candidate region: the network says *whether* this is a mark, and Stage 1 said *where*.
-- The name ``ballSpot`` shows the history of the module. In this release the spots are only the candidates of Stage 1.
+The name ``ballSpot`` shows the history of the module. In this release
+the spots are only the candidates of stage 1.
 
 .. figure:: figures/penalty_mark.png
    :name: bhper-fig-mark
@@ -2226,29 +2321,30 @@ candidate is the penalty mark.
 **Why is the patch as large as a ball?** The same network was built for
 balls, too; it also gives a ball position and a ball radius. In this
 release these ball outputs are not used: the ball comes from the detector
-of Step 13, and the list of ball candidates that this module would read
-is always empty. Only the penalty mark output is used.
+of :ref:`the next part <bhper-detector>`, and the list of ball candidates
+that this module would read is always empty. Only the penalty mark output
+is used.
 
-Step 13: the ball and the other robots
---------------------------------------
+.. _bhper-detector:
+
+The ball and the other robots
+-----------------------------
 
 *File:* ``Src/Modules/Perception/MultiPerceptors/RobotBallPerceptor.cpp``.
 
 The ball and the robots are found by one network that looks at the whole
-image. The decoding in the code is that of the YOLOX family of object
-detectors, and a comment in the header names it so.
+image. It uses no scan lines. The decoding in the code is that of the
+YOLOX family of object detectors, and a comment in the header names it so.
 
 **The input.** The network wants a square image with a side as long as
-the camera image is wide, 640 × 640 for the T1 (file
-``ball_robot_640.onnx``) and 544 × 544 for the K1. The camera image is
-not scaled. It is copied to the top, and the rows below it are filled
+the camera image is wide: 544 × 544 for the K1 (file
+``ball_robot_544.onnx``). The camera image is not scaled. It is copied to the top, and the rows below it are filled
 with the value 114. The three channels are blue, green and red with
 values from 0 to 255.
 
-**The output.** The network gives 8400 rows with 7 numbers each (6069
-rows on the K1). Each row belongs to one cell of one of three grids. The
-grids have cells of 8, 16 and 32 pixels: :math:`80^2 + 40^2 + 20^2 =
-8400`. For the cell in column :math:`k` and row :math:`j` of the grid
+**The output.** The network gives 6069 rows with 7 numbers each. Each
+row belongs to one cell of one of three grids. The grids have cells of 8,
+16 and 32 pixels: :math:`68^2 + 34^2 + 17^2 = 6069`. For the cell in column :math:`k` and row :math:`j` of the grid
 with the cell size :math:`s`, the 7 numbers
 :math:`(o_0, \dots, o_6)` mean
 
@@ -2266,11 +2362,18 @@ pixels. :math:`o_4` says how sure the cell is that it holds *any* object,
 :math:`o_5` is the probability of the class *ball* and :math:`o_6` of the
 class *robot*.
 
-**The code.**
+**Reading the formula.** Each cell answers the question "is the centre of
+an object in me?". If yes, :math:`o_0` and :math:`o_1` say where in the
+cell the centre is, as a fraction of the cell, counted from its top left
+corner. The size is given as an exponent, so it is always positive, and
+small and large objects are equally easy to express. Large cells are for
+large objects and small cells for small ones.
 
 .. code-block:: cpp
    :caption: RobotBallPerceptor.cpp, line 159
 
+   //> sizes is {8, 16, 32}. For each output row, allPairs holds its cell (k, j) and sizeMap its cell size s.
+   //> The order must be that of the network's rows: all cells of the fine grid first, row by row.
    for(uint32_t i = 0; i < sizeCount; ++i)
    {
      const uint64_t hSize = nwImgHeight / sizes[i];
@@ -2288,6 +2391,7 @@ class *robot*.
    // transform the output
    for(uint32_t i = 0; i < pairCount; ++i)
    {
+     //> The first four parts of the equation. They overwrite the output of the network in place.
      float* outputRow = outputData + (i * 7);
      outputRow[0] = ((outputRow[0] + allPairs[i].first) * sizeMap[i]); // X
      outputRow[1] = ((outputRow[1] + allPairs[i].second) * sizeMap[i]); // Y
@@ -2299,12 +2403,15 @@ class *robot*.
 
      float prob = std::numeric_limits<float>::min();
      ObjectType object;
+     //> A trap: the constructor is Prediction(center, height, width, ...). So outputRow[3] is used as the height
+     //> and outputRow[2] as the width, as in the equation and unlike the two comments above.
      Prediction currentPredicion(Vector2f(outputRow[0], outputRow[1]),
                                  outputRow[3], outputRow[2],
                                  ObjectType::ball, 0);
 
      for(uint8_t j = 0; j < classCount; ++j)
      {
+       //> "Any object" times the class. The class with the larger product wins, if it is above confidenceThresh (0.45).
        const float thisProb = outputRow[4] * outputRow[classOffset + j];
        if(thisProb > confidenceThresh && thisProb > prob)
        {
@@ -2312,18 +2419,6 @@ class *robot*.
          object = static_cast<ObjectType>(j);
        }
      }
-
-- ``sizes`` is {8, 16, 32}. The first three loops write down, for each output row, which cell it belongs to: ``allPairs`` holds the column and row :math:`(k, j)` and ``sizeMap`` the cell size :math:`s`. The order must be the order in which the network writes its rows: all cells of the fine grid first, row by row.
-- The four assignments are the first four parts of :eq:`bhper-yolox`. They overwrite the output of the network in place.
-- **A trap in the comments.** The comments call ``outputRow[2]`` the height and ``outputRow[3]`` the width. But the constructor is ``Prediction(center, height, width, ...)``, and it is called with ``outputRow[3]`` first. So ``outputRow[3]`` is used as the height and ``outputRow[2]`` as the width, as in :eq:`bhper-yolox`.
-- The last loop is the score. ``outputRow[4]`` is "any object", ``outputRow[5 + j]`` is the class. The class with the larger product wins, if the product is above ``confidenceThresh`` (0.45).
-
-**Reading the formula.** Each cell answers the question "is the centre of
-an object in me?". If yes, :math:`o_0` and :math:`o_1` say where in the
-cell the centre is, as a fraction of the cell, counted from its top left
-corner. The size is given as an exponent, so it is always positive, and
-small and large objects are equally easy to express. Large cells are for
-large objects and small cells for small ones.
 
 Boxes with a score above 0.45 are kept. Then boxes of the same class that
 overlap by more than half (intersection over union above 0.5) are
@@ -2339,18 +2434,17 @@ reduced to the one with the highest score.
    how a box becomes a position on the ground. Ball and robot are
    painted on by hand; no network is run.
 
-**The ball on the ground.** The centre of the ball is not on the floor.
-It is one ball radius above it, 110 mm for the ball of the T1 and 95 mm
-for the K1. So the ray through the centre of the box is not cut with the
-floor, but with a level plane at that height. In the toy example of
-:numref:`bhper-fig-detector`, with the ball 2.3 m away, the cut with the
-floor would be 270 mm too far.
-
-**The code.**
+**The ball on the ground.** The centre of the ball is one ball radius
+above the floor, 95 mm for the ball of the K1. So the ray through the centre of the box is cut with a level plane at that
+height (:ref:`bhper-ray-floor`). In the toy example of
+:numref:`bhper-fig-detector`, with a ball of 110 mm radius 2.3 m away,
+the cut with the floor would be 270 mm too far.
 
 .. code-block:: cpp
    :caption: RobotBallPerceptor.cpp, line 524
 
+   //> ball.radius is the radius in pixels that a ball at this place should have, and radiusPx is half the
+   //> larger side of the box. allowedOffs is half of the expected radius plus 2 pixels.
    const float allowedOffs = ball.radius * ballPixelRadiusFactor + ballPixelRadiusBaseOffset;
    if(radiusPx > ball.radius + allowedOffs || radiusPx < ball.radius - allowedOffs || !(radiusPx > 0.f) || !std::isfinite(radiusPx))
    {
@@ -2365,6 +2459,8 @@ floor would be 270 mm too far.
 
    Vector2f posOnField;
    Matrix2f covOnField;
+   //> The second argument is the height of the plane that cuts the ray: here the radius of the ball. For the
+   //> feet of a robot the same function is called with 0. The covariance is computed for a point on the floor.
    if(theMeasurementCovariance.transformPointWithCov(center,
                                                      theBallSpecification.radius,
                                                      posOnField,
@@ -2373,10 +2469,6 @@ floor would be 270 mm too far.
      theBallPercept.positionOnField   = posOnField;
      theBallPercept.covarianceOnField = covOnField;
    }
-
-- ``ball.radius`` is the radius in pixels that a ball at this place *should* have, and ``radiusPx`` is half the larger side of the box. ``allowedOffs`` is half of the expected radius plus 2 pixels.
-- ``transformPointWithCov(center, theBallSpecification.radius, ...)``: the second argument is the height of the plane with which the ray is cut. Here it is the radius of the ball. For the feet of a robot the same function is called with 0.
-- The same call gives the covariance. As noted at :eq:`bhper-cov`, it is computed for a point on the floor.
 
 **Is the size of the box not used for the distance?** No, only as a test.
 The code computes how large a ball at this place must be in the image, and
@@ -2388,15 +2480,15 @@ tried.
 feet touch the floor, so this point *is* on the floor and can be
 projected. The code first corrects the sideways position: it projects the
 centre of the box onto a plane at half the height of a robot (the robots
-are taken to be 1180 mm high for the T1 and 950 mm for the K1). Then the
+are taken to be 950 mm high). Then the
 point is moved 125 mm away from the observer, from the front of the feet
 to the middle of the body. A box that is wider than high is a fallen
 robot. A box whose bottom touches the last image row is not used, because
 the feet are not in the image.
 
 **Which team?** The jersey colour is read from the image. 42 points are
-placed at random in a small volume at the height of the jersey (800 mm in
-the T1 configuration), projected into the image, and each pixel is
+placed at random in a small volume at the height of the jersey (620 mm in
+the K1 configuration), projected into the image, and each pixel is
 compared with the two team colours of the game. A team wins if it has
 more than 20 % of all points and more than 60 % of those that got any
 team.
@@ -2439,43 +2531,8 @@ the points that I found.
   of the network. The model of the release has none.
 - **Circle.** The documentation describes a second way to find the circle
   (from the centres of circles through line spots). The code has only the
-  way of Step 7 and Step 8.
+  way of :ref:`bhper-sorting` and :ref:`bhper-circle-pick`.
 - **Penalty mark feature.** The feature "penalty mark with penalty area
   line" is described but is not in the code.
 - **Ball.** The older ball detector on small patches is still in the code
   as a part of ``BallAndPenaltyMarkPerceptor``, but it gets no candidates.
-
-Things that I could not check
------------------------------
-
-- I did not build or run the B-Human code. Everything about its behaviour
-  is from reading the source.
-- I did not look inside the networks, only at the shapes of their inputs
-  and outputs and at the code around them. How they were trained is not
-  part of this page.
-- The exact order in which the modules of the thread run is decided by
-  the framework at start-up; the order of the steps on this page is the
-  order of the data.
-- For the K1 the true camera intrinsics are not in the repository.
-
-Where to read in the code
--------------------------
-
-All paths are below ``Src/Modules/Perception/``.
-
-- ``ImagePreprocessors/``: ``ECImageProvider``,
-  ``RelativeFieldColorsProvider``, ``CameraMatrixProvider``,
-  ``FieldBoundaryProvider``, ``BodyContourProvider``.
-- ``Scanlines/``: ``ScanGridProvider``, ``ScanLineRegionizer``.
-- ``FieldPerceptors/``: ``LinePerceptor``, ``FieldLinesProvider``,
-  ``IntersectionsCandidatesProvider``, ``IntersectionsClassifier``,
-  ``PenaltyMarkRegionsProvider``.
-- ``FieldFeatures/``: ``CenterCircleWithLinePerceptor``.
-- ``MultiPerceptors/``: ``BallAndPenaltyMarkPerceptor``,
-  ``RobotBallPerceptor``.
-- ``MeasurementCovarianceProviders/``: ``MeasurementCovarianceProvider``.
-- ``PlayersPerceptors/``: ``JerseyClassifierProvider``.
-
-The projection functions are in ``Src/Tools/Math/Transformation.cpp`` and
-the two fitters in ``Src/Libs/MathBase/LeastSquares.cpp``. The parameters
-are in ``Config/Scenarios/Default/`` and ``Config/Locations/Default/``.
