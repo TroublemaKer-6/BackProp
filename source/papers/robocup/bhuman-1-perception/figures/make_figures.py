@@ -636,116 +636,128 @@ def fig_boundary_real():
 def fig_boundary_net(sc):
     """The field boundary network, read from Config/NeuralNets/FieldBoundary/net.h5 of the release.
 
-    Four equal stages halve the number of rows and keep the 40 columns; a last 2 x 1 convolution
-    leaves one number per column. Slab sizes are the real tensor sizes; no network is run here.
+    Left: the blocks of numbers from the image to the 40 outputs, to one scale. Four stages halve the rows and
+    keep the 40 columns; a last 2 x 1 convolution leaves one number per column. Right: the three paths of
+    stage 3, to a larger scale. Block sizes are the real tensor sizes; no network is run here.
     """
     cam = sc.cam
     small = sc.img[cam.H // 60::cam.H // 30][:30, cam.W // 80::cam.W // 40][:, :40]
     frac = np.asarray(sc.bnd[1]) / cam.H
-    fig = plt.figure(figsize=(12.5, 6.0))
-    gs = fig.add_gridspec(2, 1, height_ratios=[1, 1.7], hspace=0.12)
-    # ---- 1. the sizes: rows shrink, columns stay
-    a = fig.add_subplot(gs[0])
-    rows = [30, 15, 8, 4, 2, 1]
-    chans = [3, 48, 48, 48, 48, 1]
-    col = 13
-    x = 0.0
-    xs = []
+    fig, a = plt.subplots(figsize=(9.0, 5.6))
+    small_font = 8.5
+
+    def slab(x, y, w, h, dep, rows=0, shades=(0.85,)):
+        """A block of numbers: rows up, columns across, channels to the back. One shade for each part of the depth."""
+        n = len(shades)
+        for k, t in enumerate(shades):
+            d0, d1 = dep * k / n, dep * (k + 1) / n
+            a.add_patch(Polygon([[x + d0, y + h + d0], [x + d1, y + h + d1], [x + w + d1, y + h + d1],
+                                 [x + w + d0, y + h + d0]], fc=tint(MID, t - 0.14), ec=NAVY, lw=0.7, zorder=3))
+            a.add_patch(Polygon([[x + w + d0, y + d0], [x + w + d1, y + d1], [x + w + d1, y + h + d1],
+                                 [x + w + d0, y + h + d0]], fc=tint(MID, t - 0.26), ec=NAVY, lw=0.7, zorder=3))
+        a.add_patch(Rectangle((x, y), w, h, fc=tint(MID, shades[0]), ec="none", zorder=3))
+        for k in range(1, rows):
+            a.plot([x, x + w], [y + h * k / rows] * 2, color="white", lw=0.6, zorder=3.1)
+        a.add_patch(Rectangle((x, y), w, h, fill=False, ec=NAVY, lw=1.1, zorder=3.3))
+
+    # ---- left: the whole network, from the image down to one row
+    DL, col = 0.07, 13                                   # depth of one channel; the marked column
+    rows, chans = [30, 15, 8, 4, 2], [3, 48, 48, 48, 48]
+    y = 0.0
+    a.text(20, 2.2, "40 columns", color=INK, fontsize=9.5, ha="center", va="bottom")
     for i, (r, c) in enumerate(zip(rows, chans)):
-        dep = 1.2 if c == 3 else (0.0 if c == 1 else 7.0)
-        top, bot = r / 2, -r / 2
-        fc = tint(MID, 0.82) if i else "white"
-        if dep:
-            a.add_patch(Polygon([[x, top], [x + dep, top + dep], [x + 40 + dep, top + dep], [x + 40, top]],
-                                fc=tint(MID, 0.62), ec=NAVY, lw=0.8))
-            a.add_patch(Polygon([[x + 40, top], [x + 40 + dep, top + dep], [x + 40 + dep, bot + dep], [x + 40, bot]],
-                                fc=tint(MID, 0.45), ec=NAVY, lw=0.8))
+        dep = c * DL
+        slab(0, y - r, 40, r, dep, rows=r if i else 0)
         if i == 0:
-            a.imshow(small, extent=(x, x + 40, bot, top), interpolation="nearest", zorder=2)
-        elif i == len(rows) - 1:
-            for k in range(40):
-                a.add_patch(Rectangle((x + k, bot), 1, 1, fc=TINT(0.95 - 0.6 * frac[k] / frac.max()),
-                                      ec="white", lw=0.3, zorder=2))
-        else:
-            a.add_patch(Rectangle((x, bot), 40, r, fc=fc, ec="none", zorder=2))
-            for k in range(1, r):
-                a.plot([x, x + 40], [bot + k, bot + k], color="white", lw=0.5, zorder=3)
-        a.add_patch(Rectangle((x, bot), 40, r, fill=False, ec=NAVY, lw=1.2, zorder=4))
-        a.add_patch(Rectangle((x + col, bot), 1, r, fc="none" if i == 0 else CREAM, ec=CREAM if i == 0 else INK,
-                              lw=1.6 if i == 0 else 0.7, zorder=5))
-        a.text(x + 20, -17.5, "30 rows × 40 columns" if i == 0 else f"{r} × 40", color=INK, fontsize=10,
-               ha="center", va="top")
-        a.text(x + 20 + dep / 2, 16.5 + (dep if r == 30 else 0), "3 channels" if i == 0 else f"{c}", color=NAVY,
-               fontsize=10, ha="center", va="bottom")
-        xs.append((x, x + 40 + dep))
-        x += 40 + dep + 14
-    for i in range(len(rows) - 1):
-        arrow(a, (xs[i][1] + 2, 0), (xs[i + 1][0] - 2, 0), color=INK, lw=1.4, ms=11)
-        a.text((xs[i][1] + xs[i + 1][0]) / 2, 2.2, f"stage\n{i + 1}" if i < 4 else "last\nconv.", color=INK,
-               fontsize=8.5, ha="center", va="bottom")
-    a.set_xlim(-3, x - 8)
-    a.set_ylim(-24, 24)
-    a.set_title("the whole network: four stages and one last convolution", fontsize=10)
-    a.set_aspect("equal")
-    bare(a)
-    # ---- 2. one stage
-    a = fig.add_subplot(gs[1])
+            a.imshow(small, extent=(0, 40, y - r, y), interpolation="nearest", zorder=3.2)
+        a.add_patch(Rectangle((col, y - r), 1, r, fc="none" if i == 0 else CREAM, ec=CREAM if i == 0 else INK,
+                              lw=1.4 if i == 0 else 0.6, zorder=3.4))
+        a.text(-3, y - r / 2, f"{r} rows", color=INK, fontsize=9.5, ha="right", va="center")
+        a.text(40 + dep + 2.5, y - r / 2 + dep / 2, f"{c} channels" if i < 2 else f"{c}", color=NAVY,
+               fontsize=9.5, ha="left", va="center")
+        last = i == len(rows) - 1
+        arrow(a, (20, y - r - 1.5), (20, y - r - 7.5), color=INK, lw=1.4, ms=10)
+        a.text(23, y - r - 4.3, "last convolution" if last else f"stage {i + 1}", color=INK, fontsize=small_font,
+               ha="left", va="center")
+        if i == 2:
+            y_zoom = y - r - 4.3
+        y = y - r - 9 - (0 if last else chans[i + 1] * DL)
+    for k in range(40):
+        a.add_patch(Rectangle((k, y - 1), 1, 1, fc=TINT(0.95 - 0.6 * frac[k] / frac.max()), ec="white", lw=0.3,
+                              zorder=3))
+    a.add_patch(Rectangle((0, y - 1), 40, 1, fill=False, ec=NAVY, lw=1.1, zorder=3.3))
+    a.add_patch(Rectangle((col, y - 1), 1, 1, fill=False, ec=INK, lw=1.0, zorder=3.4))
+    a.text(-3, y - 0.5, "1 row", color=INK, fontsize=9.5, ha="right", va="center")
+    a.text(42.5, y - 0.5, "40 numbers", color=NAVY, fontsize=9.5, ha="left", va="center")
+    y_end = y - 1
 
-    def kern(x0, y0, n, colr, pool=False, s=0.42):
-        for i in range(n):
-            for j in range(n):
-                on = pool and (i, j) == (1, 2)
-                a.add_patch(Rectangle((x0 + (i - n / 2) * s, y0 + (j - n / 2) * s), s, s,
-                                      fc=colr if (on or not pool) else "white", ec="white" if not pool else colr,
-                                      lw=0.9, zorder=4))
+    # ---- right: stage 3, drawn larger. u goes right and v goes down, in rows of this stage.
+    Z, DR, W = 1.15, 0.12, 12                            # scale; depth of one channel; width of a block
+    PX, PY = 88.0, -6.5
+    X = lambda u: PX + Z * u                             # noqa: E731
+    Y = lambda v: PY + Z * v                             # noqa: E731
+    f0, f1 = (X(-13), Y(-99)), (X(92), Y(12))
+    # the frame of the larger drawing, a small frame around the arrow of stage 3, and one line that joins them
+    a.add_patch(FancyBboxPatch(f0, f1[0] - f0[0], f1[1] - f0[1], boxstyle="round,pad=0,rounding_size=3", fc="white",
+                               ec=GREY, lw=1.1, zorder=0))
+    a.add_patch(FancyBboxPatch((16.5, y_zoom - 3.7), 22.5, 7.4, boxstyle="round,pad=0,rounding_size=1.5",
+                               fc="none", ec=GREY, lw=1.1, zorder=2))
+    a.plot([39.0, f0[0]], [y_zoom, y_zoom], color=GREY, lw=1.1, zorder=1, solid_capstyle="butt")
+    a.text(X(-9), Y(7.5), "inside stage 3", color=INK, fontsize=10, ha="left", va="center")
 
-    def unit(x0, y0, n, nf, half=False, pool=False):
-        kern(x0, y0, n, MID if pool else NAVY, pool)
-        if nf:
-            a.text(x0, y0 - 1.05, f"{nf}", color=INK, fontsize=10, ha="center", va="top")
-        if half:
-            arrow(a, (x0 + 1.05, y0 + 0.55), (x0 + 1.05, y0 - 0.55), color=INK, lw=1.6, ms=9, zorder=6)
+    def block(u, top, r, c, shades=(0.85,), label=None, rows_label=False):
+        """A block whose top face begins at v = top. Returns v of its lower edge."""
+        dep = c * DR
+        v0 = top - dep                                   # top edge of the front
+        slab(X(u), Y(v0 - r), Z * W, Z * r, Z * dep, rows=r, shades=shades)
+        a.text(X(u + W + dep + 1.5), Y(v0 - r / 2 + dep / 2), label or f"{c}", color=NAVY, fontsize=9.5,
+               ha="left", va="center")
+        if rows_label:
+            a.text(X(u - 1.5), Y(v0 - r / 2), f"{r} rows", color=INK, fontsize=9.5, ha="right", va="center")
+        return v0 - r
 
-    ys = [3.3, 0.0, -3.3]
-    a.add_patch(Rectangle((-1.6, -1.6), 3.2, 3.2, fc=tint(MID, 0.82), ec=NAVY, lw=1.2))
-    for k in range(1, 4):
-        a.plot([-1.6, 1.6], [-1.6 + 0.8 * k] * 2, color="white", lw=0.6)
-    x_end = 17.2
-    chains = [[(5.0, 1, 4, False, False), (9.0, 3, 8, False, False), (13.0, 3, 16, True, False)],
-              [(5.0, 1, 8, False, False), (9.0, 3, 16, True, False)],
-              [(5.0, 3, 0, True, True), (9.0, 1, 16, False, False)]]
-    shade = [tint(MID, 0.82), tint(MID, 0.66), tint(MID, 0.5)]
-    for y0, ch, sh in zip(ys, chains, shade):
-        a.plot([1.6, 3.0, 3.0, x_end], [0, 0, y0, y0], color=GREY, lw=1.2, zorder=1,
-               solid_joinstyle="round")
-        for (x0, n, nf, half, pool) in ch:
-            a.add_patch(Rectangle((x0 - 1.0, y0 - 0.85), 2.4, 1.7, fc="white", ec="none", zorder=2))
-            unit(x0, y0, n, nf, half, pool)
-    for k, sh in enumerate(shade):
-        a.add_patch(Rectangle((x_end + 1.3 + 0.9 * k, -0.8), 0.9, 1.6, fc=sh, ec=NAVY, lw=1.0, zorder=3))
-        a.text(x_end + 1.75 + 0.9 * k, -1.0, "16", color=INK, fontsize=9, ha="center", va="top")
-    a.plot([x_end, x_end], [ys[-1], ys[0]], color=GREY, lw=1.2, zorder=1)
-    arrow(a, (x_end, 0), (x_end + 1.3, 0), color=GREY, lw=1.2, ms=10, zorder=2)
-    a.text(0, -1.85, "rows × 40", color=INK, fontsize=10, ha="center", va="top")
-    a.text(x_end + 1.3, -1.75, "half the rows × 40", color=INK, fontsize=10, ha="left", va="top")
-    # key
-    kx = 24.2
-    kern(kx, 3.3, 1, NAVY)
-    a.text(kx + 0.7, 3.3, "1 × 1 convolution", color=INK, fontsize=9.5, ha="left", va="center")
-    kern(kx, 1.9, 3, NAVY)
-    a.text(kx + 0.9, 1.9, "3 × 3 convolution", color=INK, fontsize=9.5, ha="left", va="center")
-    kern(kx, 0.3, 3, MID, True)
-    a.text(kx + 0.9, 0.3, "largest of 3 × 3", color=INK, fontsize=9.5, ha="left", va="center")
-    arrow(a, (kx, -0.75), (kx, -1.75), color=INK, lw=1.6, ms=9)
-    a.text(kx + 0.9, -1.25, "steps over every\nsecond row", color=INK, fontsize=9.5, ha="left", va="center")
-    a.text(kx - 0.3, -3.0, "8", color=INK, fontsize=10, ha="center", va="center")
-    a.text(kx + 0.9, -3.0, "number of channels\nthat come out", color=INK, fontsize=9.5, ha="left", va="center")
-    a.set_title("inside one stage (all four are the same)", fontsize=10)
-    a.set_xlim(-2.4, 30.5)
-    a.set_ylim(-5.0, 4.9)
+    def step(u, v_from, v_to, words):
+        arrow(a, (X(u + W / 2), Y(v_from - 1.3)), (X(u + W / 2), Y(v_to + 1.0)), color=INK, lw=1.4, ms=10)
+        a.text(X(u + W / 2 + 2.0), Y((v_from + v_to) / 2 - 0.2), words, color=INK, fontsize=small_font, ha="left",
+               va="center", linespacing=1.25)
+
+    U = [0, 30, 60]                                      # left edges of the three paths
+    ONE, THREE, HALF = "1 × 1 conv.", "3 × 3 conv.", "\nevery 2nd row"
+    v_in = block(U[1], 6, 8, 48, label="48 channels", rows_label=True)
+    v_bus, L1, L2, L3 = v_in - 4.0, v_in - 13.5, v_in - 34.0, v_in - 55.5
+    a.plot([X(U[1] + W / 2)] * 2, [Y(v_in - 1.0), Y(v_bus)], color=INK, lw=1.4, zorder=2)
+    a.plot([X(U[0] + W / 2), X(U[2] + W / 2)], [Y(v_bus)] * 2, color=INK, lw=1.4, zorder=2,
+           solid_capstyle="round")
+    for u, words in zip(U, [ONE, ONE, "largest of 3 × 3" + HALF]):
+        step(u, v_bus + 1.3, L1, words)
+    # path 1: fewer channels, then two looks at the neighbours
+    v = block(U[0], L1, 8, 4)
+    step(U[0], v, L2, THREE)
+    v = block(U[0], L2, 8, 8)
+    step(U[0], v, L3, THREE + HALF)
+    # path 2: fewer channels, then one look at the neighbours
+    v = block(U[1], L1, 8, 8)
+    step(U[1], v, L3, THREE + HALF)
+    # path 3: the largest value among the neighbours, then fewer channels
+    v = block(U[2], L1, 4, 48)
+    step(U[2], v, L3, ONE)
+    shades = (0.85, 0.7, 0.55)
+    v_out = [block(u, L3, 4, 16, shades=(s,)) for u, s in zip(U, shades)]
+    v_join = min(v_out) - 4.0
+    for u, v in zip(U, v_out):
+        a.plot([X(u + W / 2)] * 2, [Y(v - 1.0), Y(v_join)], color=INK, lw=1.4, zorder=2)
+    a.plot([X(U[0] + W / 2), X(U[2] + W / 2)], [Y(v_join)] * 2, color=INK, lw=1.4, zorder=2,
+           solid_capstyle="round")
+    arrow(a, (X(U[1] + W / 2), Y(v_join)), (X(U[1] + W / 2), Y(v_join - 7.0)), color=INK, lw=1.4, ms=10)
+    v_last = block(U[1], v_join - 8.0, 4, 48, shades=shades, label="16 + 16 + 16 = 48", rows_label=True)
+
+    a.set_xlim(-17, f1[0] + 1)
+    a.set_ylim(min(y_end, f0[1]) - 2, f1[1] + 1)
     a.set_aspect("equal")
     bare(a)
     save(fig, "boundary_net.png")
+    print("  stack ends at", round(y_end, 1), "; stage panel from", round(f1[1], 1), "to", round(f0[1], 1),
+          "; last block ends at v =", round(v_last, 1))
 
 
 # ---------------------------------------------------------------- 5. scan grid

@@ -585,15 +585,38 @@ This is done by a small neural network
 
 .. figure:: figures/boundary_net.png
    :name: bhper-fig-boundary-net
-   :alt: Two rows. The top row shows six blocks from left to right, joined by arrows. The first block is the camera image made very small, 30 rows by 40 columns, with 3 channels. The next four blocks all have 40 columns and 48 channels, and 15, 8, 4 and 2 rows, so each is about half as high as the one before. The last block is a single row of 40 small squares in shades of blue, with 1 channel. One column is marked in cream in every block, from the full height of the image down to one square. The arrows between the first five blocks are numbered 1 to 4. The bottom row shows one stage. A block on the left splits into three paths. The first path has a small dark blue square with the number 4, a dark blue grid of 3 by 3 squares with the number 8 and a second dark blue grid with the number 16 and a dark arrow that points down. The second path has a small dark blue square with the number 8 and a dark blue grid with the number 16 and a dark arrow. The third path has a lighter blue grid of 3 by 3 squares with one square filled and a dark arrow, then a small dark blue square with the number 16. The three paths end in three blocks side by side, each marked 16, that are half as high as the block on the left. A key on the right names the signs: a small dark blue square is a 1 by 1 convolution, a dark blue grid is a 3 by 3 convolution, the lighter blue grid takes the largest of 3 by 3 values, the dark arrow steps over every second row, and a number is the number of channels that come out.
+   :alt: Two parts. The left part shows six blocks one below the other, joined by arrows that point down. All blocks are equally wide: 40 columns. The first block is the camera image made very small, with 30 rows and 3 channels. The next four blocks have 15, 8, 4 and 2 rows and 48 channels, so each is about half as high as the one above. The arrows between them are named stage 1 to stage 4. The last block is a single row of 40 small squares in shades of blue, named 40 numbers; the arrow to it is named last convolution. One column is marked in cream in every block, from the full height of the image down to one square. The right part is a large frame, joined by a line to a small frame around the arrow of stage 3. It shows the inside of stage 3. A block with 8 rows and 48 channels is at the top. Below it the path splits into three. The first path goes through a 1 by 1 convolution to a thin block with 4 channels, a 3 by 3 convolution to a block with 8 channels, and a 3 by 3 convolution on every second row to a block with 16 channels that is half as high. The second path goes through a 1 by 1 convolution to a block with 8 channels and a 3 by 3 convolution on every second row to a block with 16 channels that is half as high. The third path takes the largest of 3 by 3 values on every second row, which gives a block with 48 channels that is half as high, and then a 1 by 1 convolution to a block with 16 channels. The three blocks with 16 channels join at the bottom into one block with 4 rows, drawn as three blocks one behind the other: 16 + 16 + 16 = 48.
    :width: 100%
 
-   The network in ``net.h5``. Top: four stages halve the rows of the
-   small YUV image and keep its 40 columns, until one number is left for
-   each column (cream: one column). Bottom: one stage.
+   The network in ``net.h5``. Left: four stages halve the rows of the
+   small YUV image and keep its 40 columns, until each column has one
+   number (cream: one column). Right: the three paths of stage 3.
 
 The network is small: about 15 000 weights. Each convolution is followed
 by a batch normalisation and a ReLU, except the last one.
+
+**What does one stage do?** The right part of
+:numref:`bhper-fig-boundary-net` shows stage 3. Its input has 8 rows, 40
+columns and 48 channels. Three paths read this same input:
+
+1. A 1 × 1 convolution makes 4 channels out of the 48. It looks at one
+   pixel at a time. Two 3 × 3 convolutions follow, to 8 and to 16
+   channels. Each looks at a pixel and its 8 neighbours.
+2. A 1 × 1 convolution makes 8 channels, and one 3 × 3 convolution makes
+   16 channels out of them.
+3. For each channel, the largest value among a pixel and its 8
+   neighbours is taken. A 1 × 1 convolution then makes 16 channels out
+   of the 48.
+
+A step marked *every 2nd row* computes its result for every second row
+only, but for every column. This is why 8 rows become 4 and the 40
+columns stay. The three results are put one behind the other:
+16 + 16 + 16 = 48 channels.
+
+The other stages do the same with other numbers of rows. Stage 1 gets
+the 3 channels of the image, and an odd number of rows is rounded up: 15
+rows become 8. The last convolution joins the 2 rows that are left into
+one number for each column.
 
 **What do the 40 numbers mean?** The small image has 40 columns, and the
 network gives one number for each column. The number says how far down
