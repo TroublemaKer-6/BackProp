@@ -621,8 +621,64 @@ Where the field ends
 
 Outside the carpet there are people, banners and other fields with their
 own white lines. So the first thing is to find where the own field ends in
-the image. A small neural network does this
-(``Config/NeuralNets/FieldBoundary/net.h5``).
+the image. Much of what follows needs this line. Without a valid boundary
+there is no scan grid and no regions. Each vertical scan line starts at
+the boundary (:ref:`bhper-grid`), the search for line spots stops above
+it, and the detector's best ball must have the bottom of its box on or
+below it. The obstacle models also use it when a robot that they remember
+is not seen. B-Human finds the line with a small neural network, which is
+described in a paper [#dfb]_.
+
+The network replaced a method based on colour. In 2019 B-Human called
+each pixel field or not with a colour table. Then the robot went up each
+column from the bottom with a score: +1 for each field pixel and −1 for
+each other pixel. The boundary point of the column was where the score
+was highest, because below it the image is mostly green and above it
+mostly not [#cr19]_. The colour table had to be set by hand at each place
+before the games, and it could not follow the light during a game. A hard
+shadow or a spotlight gives part of the carpet another colour
+(:numref:`bhper-fig-boundary-classic`). In 2021 the team rebuilt its
+perception so that it works on each image without a calibration, and the
+network is the field boundary part of that [#cr21]_. A network looks at
+the pixels around a pixel too, not only at its colour.
+
+.. figure:: figures/boundary_classic.png
+   :name: bhper-fig-boundary-classic
+   :alt: Four panels of the synthetic camera image. First, a dark four-sided shadow lies over the left half of the image, across the far edge of the field. Second, the same image in two colours: bright green where a fixed table calls the pixel green, blue everywhere else; the shadow is a blue hole in the green. One column in the light is marked dark blue and one in the shadow cream. Third, the score of these two columns from the bottom up: the dark blue one rises to its highest point near the top, at the edge of the field; the cream one rises only to the lower edge of the shadow and falls after it. Fourth, the image with a dashed light blue line along the true edge of the field and a row of cream dots at the highest score of each column; on the right the dots sit on the line, under the shadow they drop to the lower edge of the shadow.
+   :width: 100%
+
+   The colour way of 2019 on the toy, with a hard shadow added. Third:
+   the score of the two marked columns; the dot is its highest point.
+   Right: these points (cream) and the true boundary (light blue, dashed).
+
+The network sees the camera image shrunk to 40 × 30 pixels and gives one
+number for each of the 40 columns: how far down the field begins in that
+column, from 0 at the top edge to 1 at the bottom edge. Each number
+becomes one point in the full image, and the points joined with straight
+lines are the field boundary (:numref:`bhper-fig-boundary`).
+
+.. figure:: figures/boundary.png
+   :name: bhper-fig-boundary
+   :alt: Three panels. Left, the synthetic camera image reduced to 40 by 30 large square pixels; the field is a green area, the wall a grey area and the lines are a few scattered light pixels. Middle, a bar chart of 40 blue bars that hang down from the top; they are a little longer on the left than in the middle. Right, the full image with a cream chain of 40 dots along the edge between the green field and the grey wall, and everything above the chain made dark.
+   :width: 100%
+
+   The field boundary in the toy. Left: the network input, only 1200
+   pixels. Middle: the 40 outputs. Right: the same numbers as a line in
+   the full image. The toy computes them from the known pose of the
+   robot, not with a network.
+
+This form of output is chosen on purpose. A network that colours every
+pixel as field or not (a segmentation network) needs a second half that
+blows its result up to the size of the image again. One number per column
+needs no such half, so the input can be small and the network cheap. One
+number per column is also better than the corners of a polygon, which the
+team MRL predicted with an earlier network: a small error then moves one
+point, and a line through the other points still fits.
+
+The network is four stages, each of which halves the number of rows and
+keeps the 40 columns. After four stages 2 rows are left, and a last
+convolution joins them into one number for each column
+(:numref:`bhper-fig-boundary-net`).
 
 .. figure:: figures/boundary_net.png
    :name: bhper-fig-boundary-net
@@ -633,65 +689,94 @@ the image. A small neural network does this
    small YUV image and keep its 40 columns, until each column has one
    number (cream: one column). Right: the three paths of stage 3.
 
-The network is small: about 15 000 weights. Each convolution is followed
-by a batch normalisation and a ReLU, except the last one.
+The four stages are the same block. Three paths read the same input and
+their results are put one behind the other, 16 + 16 + 16 = 48 channels:
 
-**What does one stage do?** The right part of
-:numref:`bhper-fig-boundary-net` shows stage 3. Its input has 8 rows, 40
-columns and 48 channels. Three paths read this same input:
+1. a 1 × 1 convolution down to 4 channels, then two 3 × 3 convolutions,
+2. a 1 × 1 convolution down to 8 channels, then one 3 × 3 convolution,
+3. the largest value among each pixel and its 8 neighbours, then a 1 × 1
+   convolution.
 
-1. A 1 × 1 convolution makes 4 channels out of the 48. It looks at one
-   pixel at a time. Two 3 × 3 convolutions follow, to 8 and to 16
-   channels. Each looks at a pixel and its 8 neighbours.
-2. A 1 × 1 convolution makes 8 channels, and one 3 × 3 convolution makes
-   16 channels out of them.
-3. For each channel, the largest value among a pixel and its 8
-   neighbours is taken. A 1 × 1 convolution then makes 16 channels out
-   of the 48.
+The last step of each path is computed for every second row only, but
+for every column. Each convolution is followed by a batch normalisation
+and a ReLU, except the last one of the network. That last convolution has
+a size of 2 × 1: it reads the 2 rows and 48 channels of one column and
+gives one number. Its weights are the same for all 40 columns, so it is
+one small fully connected layer that is used 40 times.
 
-A step marked *every 2nd row* computes its result for every second row
-only, but for every column. This is why 8 rows become 4 and the 40
-columns stay. The three results are put one behind the other:
-16 + 16 + 16 = 48 channels.
+The design is borrowed. The team HTWK from Leipzig first used a network
+with a 40 × 30 input and four Inception blocks, and the paper started as
+an attempt to rebuild it [#dfb]_. An Inception block [#inc]_ is a block of
+paths of different size side by side, whose results are joined at the
+end.
 
-The other stages do the same with other numbers of rows. Stage 1 gets
-the 3 channels of the image, and an odd number of rows is rounded up: 15
-rows become 8. The last convolution joins the 2 rows that are left into
-one number for each column.
+Inside a stage, each part saves work (my reading). The 1 × 1
+convolutions cut the channels before the 3 × 3 ones, which cost 9 times
+more for each channel: all convolutions of a stage have 3936 weights,
+where one plain 3 × 3 convolution from 48 to 48 channels would have
+20 736. The rows are squeezed because they are what the network turns
+into a number; the columns stay because each needs its own answer.
 
-**Why is a stage built like this?** The documentation does not say, so
-this is my reading. The stage is a small copy of the Inception block
-[#inc]_, and each part of it has a reason.
+What one output sees grows slowly. Each of the two 3 × 3 convolutions of
+path 1 widens the view by one column on each side, so each stage adds 2
+columns on each side. After four stages an output sees all 30 rows, but
+only 17 of the 40 columns: its own and 8 on each side. I checked this on
+the model of the release.
 
-- *Three paths* look at areas of different size at the same time: 5 × 5
-  pixels in path 1 (two 3 × 3 steps one after the other), 3 × 3 pixels in
-  path 2, and the strongest value nearby in path 3. The next stage gets
-  all three.
-- *The 1 × 1 step comes first* because a 3 × 3 step has 9 weights for
-  each pair of an input and an output channel, so it is cheap only when
-  the channels are few. One plain 3 × 3 step from 48 to 48 channels would
-  have 20 736 weights. All convolutions of stage 3 together have 3936.
-- *Every second row, but every column:* the answer is one number for each
-  of the 40 columns, so the columns must stay. The rows are what the
-  network turns into that number.
-- *48 channels go in and come out,* so the same block can be used four
-  times. Each stage has half the rows of the one before, and so about
-  half the work.
+The size, 16 channels in each path, and the colour input are the result
+of the paper's tests. In colour the error is half of that in grey, and
+with 24 channels it is no smaller but takes twice the time
+(:ref:`bhper-boundary-paper`). ``net.onnx`` holds 14 855 numbers
+(75 KB): the weights and biases of 25 convolutions, with the batch
+normalisations folded into them.
 
-**What do the 40 numbers mean?** The small image has 40 columns, and the
-network gives one number for each column. The number says how far down
-the field begins in that column: 0 is the top edge of the image and 1 is
-the bottom edge. For example, 0.25 means that the field begins a quarter
-of the way down.
+The network learned from labels drawn by people. The data are 36 399
+images that NAO robots took with their upper camera in real games, about
+one image per second, on fields in ten places, from dark halls to
+outdoor fields with uneven sun. A person draws the boundary as one or two
+straight lines, each with two clicks. The tool keeps the row where the
+boundary meets each edge of the image and the corner, if there is one,
+and the 40 targets are read off these lines
+(:numref:`bhper-fig-boundary-label`). So a label holds one field corner at
+most. A NAO rarely sees two corners at once, because its camera sees
+only a narrow part of the large field.
 
-**How do they become a line?** Each number becomes one point in the full
-image. On the K1 that is one point every 13 columns: 544 / 40 = 13.6,
-and the code rounds down. The points are joined with straight lines, and this line
-is the field boundary [#fit]_. If fewer than 10 points are left, the
-boundary is marked as not valid.
+.. figure:: figures/boundary_label.png
+   :name: bhper-fig-boundary-label
+   :alt: Two panels. Left, a synthetic camera image in which the far edge of the field has a corner a little right of the middle. A light blue line runs along the edge from the left border up to the corner and down to the right border. Four small cream dots sit on it, two on each side of the corner. Three larger dark blue dots, named left, corner and right, mark where the line meets the left border, the corner and the right border. Right, 40 blue bars that hang down from the top, shortest under the corner.
+   :width: 85%
+
+   A label on the toy. A person clicks two points on each line (cream).
+   The tool keeps the row at each edge and the corner (dark blue). Right:
+   the 40 targets read off the two lines.
+
+The images are split by place, so the test shows fields that the network
+has never seen. 4219 images from a simulator, a version of UERoboCup,
+with an exact boundary are added to the training set. The loss is the
+mean distance between the predicted and the true number over the 40
+columns. Before each batch goes in, each image is changed at random, and a
+flip or a crop moves the label with it
+(:numref:`bhper-fig-boundary-data`). The hard shadows come from an earlier
+B-Human paper, where they stood for patches of sun: a few polygons with 3
+to 6 corners, whose pixels are multiplied by a random number [#s2r]_.
+
+.. figure:: figures/boundary_data.png
+   :name: bhper-fig-boundary-data
+   :alt: Top, six small copies of the synthetic camera image, each with a light blue line along the far edge of the field: flipped left to right, cropped and so larger, with grainy noise, brighter, smeared sideways, and with a dark four-sided patch. Bottom, one long bar in four parts: a long mid blue part named 28 641 real and a light blue part named 4 219 rendered, together named training; a dark blue part named 3 449, validation, a new place; and a cream part named 4 309, test, more new places.
+   :width: 100%
+
+   Top: the six changes made to a training image, shown on the toy, each
+   with its label in light blue. Bottom: the 36 399 real and 4219
+   rendered images, split by place.
+
+In the code the 40 numbers become points in the image. On the K1 one
+point stands for 13 columns: 544 / 40 = 13.6, and the code rounds down.
+Each point is also projected to the ground. Points that cannot be
+projected or are nearer than 100 mm are dropped, and if fewer than 10 are
+left, the boundary is marked as not valid.
 
 .. code-block:: cpp
-   :caption: FieldBoundaryProvider.cpp, line 134
+   :caption: FieldBoundaryProvider.cpp, line 133
 
    network.apply();
    const float* output = network.output(0).data();
@@ -718,15 +803,40 @@ boundary is marked as not valid.
        spots.emplace_back(spotInImage.cast<int>(), spotOnField, uncertainty);
    }
 
-.. figure:: figures/boundary.png
-   :name: bhper-fig-boundary
-   :alt: Three panels. Left, the synthetic camera image reduced to 40 by 30 large square pixels; the field is a green area, the wall a grey area and the lines are a few scattered light pixels. Middle, a bar chart of 40 blue bars that hang down from the top; they are a little longer on the left than in the middle. Right, the full image with a cream chain of 40 dots along the edge between the green field and the grey wall, and everything above the chain made dark.
-   :width: 100%
+The points are the boundary as they come: the setting ``fittingMethod``
+is ``noFitting``, and later modules join neighbouring points with straight
+lines. The code has two fits that can be switched on. ``ransac`` is the
+RANSAC search of 2019 [#cr19]_, now run on the points of the network: it tries
+one line, or two lines that meet at a right angle on the ground.
+``notRansac`` splits the points into two lines on the ground and keeps
+the split whose angle is nearest to 90°. Both drop the points in the top 5
+rows of the image first. :ref:`bhper-boundary-paper` shows where these
+fits come from.
 
-   The field boundary in the toy. Left: the network input, only 1200
-   pixels. Middle: the 40 outputs. Right: the same numbers as a line in
-   the full image. The toy computes them from the known pose of the
-   robot, not with a network.
+Each frame the code also tests whether the points look odd
+(``boundaryIsOdd``). They are odd if fewer than 10 % of them lie below
+the top 5 rows. They are also odd if the points lie, on average, more
+than 2 pixels below the lowest of the three outer points at each end, or
+if they zigzag: on average a point is more than 2 pixels away from the
+line through its two neighbours. A fourth test reads the uncertainty,
+which this network does not give. The result is stored as ``odd``, but
+no other module of this release reads it.
+
+On the K1 the network runs through a class that is still called
+``CompiledNN``. In this release it is a wrapper around ONNX Runtime, and
+on the robot it uses the TensorRT provider with 16-bit numbers, like the
+robot detector. The original CompiledNN compiles networks for the x86
+processor of the NAO [#cnn]_. The paper gives no time for the K1. On my
+laptop the network takes 0.24 ms per image with ONNX Runtime.
+
+The network itself was not made for the K1 (my reading). ``net.h5`` is
+the same file as in the release of 2021, a network trained on images of
+the NAO's upper camera. The K1 has a camera with a much wider lens, and
+it stands at another height. With the wide lens two corners in one image
+are more likely, and the labels cannot hold two. One input row is 15
+pixels of the K1 image. There is no published test on K1 images, so I
+ran the network of the release on one real frame
+(:numref:`bhper-fig-boundary-real`).
 
 .. figure:: figures/boundary_real.png
    :name: bhper-fig-boundary-real
@@ -736,41 +846,190 @@ boundary is marked as not valid.
    The network of the release on a real camera image, with the real 40
    outputs. The part above the field is blurred on purpose.
 
-For :numref:`bhper-fig-boundary-real` I ran the network of the release
-(``Config/NeuralNets/FieldBoundary/net.onnx``) on a real image. The input
-is one pixel out of every 13 × 14, as Y, U and V, taken as
-``PatchUtilities::extractInput`` takes it. In 34 of the 40 columns the
-boundary is at most about 15 pixels away from the place where the turf
-begins (compared with a simple green threshold). In the 6 columns at the
-left edge it is wrong by 30 to 137 pixels: it counts the pale floor
-beside the field as field. This is not a fair test, because the image is
-from another camera and another hall than the ones the network was
-trained for. The 40 points are drawn as they come out; the line fit and
-the test on the ground need a calibration, which this image does not
-have.
-
-**Why a network for something this simple?** "The green ends here" is
-easy in a clean image. It is hard when another green field is behind the
-own one or when a robot stands at the edge. A network that sees the whole
-small image can learn these cases. This is my reading; the documentation
-only says that the boundary is predicted by a network. The documentation
-also describes an uncertainty for each column, which the model in this
-release does not give.
+In 34 of the 40 columns the boundary is at most about 15 pixels from the
+place where the turf begins (compared with a simple green threshold). In
+the 6 columns at the left edge it is wrong by 30 to 137 pixels: it counts
+the pale floor beside the field as field. One frame is not a measurement,
+but this is the kind of floor that the NAO training images do not show.
+The input is one pixel out of every 13 × 14, as Y, U and V, taken as
+``PatchUtilities::extractInput`` takes it. The 40 points are drawn as
+they come out; the test on the ground needs a calibration, which this
+image does not have.
 
 A second mask is the *body contour*: the parts of the image where the
 robot sees its own body. For the K1 the configuration holds outlines of
 the torso, the upper and lower arms, the upper legs and the feet.
 
-.. [#inc] Paths side by side that are joined at the end, with a 1 × 1
-   step before each larger one: Szegedy et al., "Going deeper with
-   convolutions", 2014, section 4, https://arxiv.org/abs/1409.4842. Two
-   3 × 3 steps in place of one 5 × 5 (section 3.1), and halving the image
-   with a convolution path and a pooling path side by side (section 5):
-   Szegedy et al., "Rethinking the Inception architecture for computer
-   vision", 2015, https://arxiv.org/abs/1512.00567.
+.. [#dfb] Arne Hasselbring and Andreas Baude, "Soccer field boundary
+   detection using convolutional neural networks", RoboCup 2021, LNCS
+   13132,
+   https://b-human.de/downloads/publications/2022/DeepFieldBoundary.pdf.
+   The colour methods and the polygon network of MRL (reference 7) are in
+   section 2, the output in section 3, the data and labels in section 3.1,
+   the architecture and the field of view of a column in section 3.2 and
+   figure 2, the training in section 3.3, the bells in section 3.4 (after
+   Richter-Klug and Frese, reference 10), the line fit in section 3.5 and
+   algorithm 1, the errors in tables 1 and 2, the arcs in section 4.1, the
+   times in table 3, and the use in the team and the transformer in
+   section 5. The rendered images come from a version of UERoboCup
+   (reference 5). Code and data: https://github.com/bhuman/DeepFieldBoundary.
+   HTWK's network is in Tilgner et al., "Nao-Team HTWK team research
+   report", 2020 (reference 15 of the paper).
 
-.. [#fit] The setting ``fittingMethod`` is ``noFitting``, so no curve is
-   fitted through the points.
+.. [#inc] The paper uses the Inception-v2 block of Szegedy et al.,
+   "Rethinking the Inception architecture for computer vision", 2015,
+   https://arxiv.org/abs/1512.00567. That paper has two 3 × 3 steps in
+   place of one 5 × 5 (section 3.1) and halves the image with convolution
+   paths and a pooling path side by side (section 5). The first Inception
+   block, with a 1 × 1 step before each larger one, is from Szegedy et
+   al., "Going deeper with convolutions", 2014, section 4,
+   https://arxiv.org/abs/1409.4842.
+
+.. [#cr19] B-Human, "Team Report and Code Release 2019", section 4.1.7:
+   the score along each column (4.1.7.1) and the RANSAC search for one or
+   two lines (4.1.7.2).
+   https://github.com/bhuman/BHumanCodeRelease/raw/coderelease2019/CodeRelease2019.pdf.
+
+.. [#cr21] B-Human, "Team Report and Code Release 2021", the start of
+   chapter 6 and section 6.1.
+   https://raw.githubusercontent.com/bhuman/BHumanCodeRelease/coderelease2021/CodeRelease2021.pdf.
+
+.. [#s2r] Jan Blumenkamp, Andreas Baude and Tim Laue, "Closing the
+   reality gap with unsupervised sim-to-real image translation", RoboCup
+   2021, section 3.5. Reference 1 of the field boundary paper.
+   https://b-human.de/downloads/publications/2022/SemanticSegmentation.pdf.
+
+.. [#cnn] Felix Thielke and Arne Hasselbring, "A JIT compiler for neural
+   network inference", RoboCup 2019, abstract and section 1: x86
+   processors with SSSE3 and SSE4, such as the Atom of the NAO. Reference
+   14 of the field boundary paper.
+   https://b-human.de/downloads/publications/2019/CompiledNN.pdf. In this
+   release ``Util/CompiledNN2ONNX/include/CompiledNN2ONNX/CompiledNN.h``
+   replaces it with ONNX Runtime.
+
+.. _bhper-boundary-paper:
+
+What the field boundary paper adds
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The paper tests more than the release uses: a bell curve for each column
+in place of one number, a line fit that trusts each column as much as its
+bell says, and twelve versions of the network side by side. The release
+uses neither the bells nor a fit. They still show what the authors
+thought the 40 points need, and the code keeps a place for both.
+
+In some columns nobody can know where the boundary is. A robot may stand
+in front of it, or the boundary may leave the image at the edge, where a
+corner may or may not be just outside. The network can see this. So the
+paper also trains a version that gives for each column a bell curve (a
+Gaussian) in place of one number (:numref:`bhper-fig-boundary-uncert`,
+left). The middle of the bell, :math:`\hat\mu`, is the guess. Its
+narrowness, :math:`\hat\omega = 1/\hat\sigma`, says how sure the guess
+is. No new labels are needed: the loss of one column does the work, with
+:math:`y` the true number:
+
+.. math::
+
+   L = \tfrac{1}{2}\log 2\pi \;-\; \log\hat\omega
+       \;+\; \tfrac{1}{2}\,\big((y-\hat\mu)\,\hat\omega\big)^2
+
+The first term never changes. The second term gets smaller the surer the
+network claims to be. The third term punishes a sure claim that is wrong.
+Take a column where the guess is off by :math:`y - \hat\mu = 0.05`, and
+try three values of :math:`\hat\omega`:
+
+1. :math:`\hat\omega = 10`: :math:`-\log 10 + \tfrac{1}{2}(0.5)^2 = -2.30 + 0.125 = -2.18`.
+2. :math:`\hat\omega = 20`: :math:`-\log 20 + \tfrac{1}{2}(1.0)^2 = -3.00 + 0.50 = -2.50`.
+3. :math:`\hat\omega = 40`: :math:`-\log 40 + \tfrac{1}{2}(2.0)^2 = -3.69 + 2.00 = -1.69`.
+
+The loss is lowest at :math:`\hat\omega = 20 = 1/0.05`. For any error it
+is lowest at :math:`\hat\omega = 1/|y-\hat\mu|`
+(:numref:`bhper-fig-boundary-uncert`, right), so the network learns to
+make each bell as wide as its own error. The network gives
+:math:`\sqrt{\hat\omega}`, so that :math:`\hat\omega` is never negative,
+and the plain distance :math:`|y-\hat\mu|` is added to the loss to keep
+weight on the guess itself. The method is from Richter-Klug and Frese.
+
+.. figure:: figures/boundary_uncert.png
+   :name: bhper-fig-boundary-uncert
+   :alt: Two panels. Left, the synthetic camera image with a plain dark robot figure with a light shirt standing in front of the far edge of the field. Three light blue bell curves lie on their side along three image columns, each with a cream dot at its middle: two narrow ones on the edge of the field left and right of the robot, and a wide one over the robot that reaches from the top of the image far down into the field. Right, two U-shaped curves of loss against omega on a log scale. The mid blue curve, named error 0.2, has its lowest point at omega 5; the dark blue curve, named error 0.05, has its lowest point, lower, at omega 20.
+   :width: 100%
+
+   Left: three columns of the toy with a bell each, drawn by hand: narrow
+   where the edge is clear, wide behind a robot. Right: the loss of one
+   column against ω, lowest where ω = 1 / error.
+
+The code reads a second output in the same way: :math:`1/\hat\omega`,
+times the image height, is the width of the bell in pixels. It is used
+only in the test for odd points, where it may be at most 6 pixels on
+average. The paper says the same of the team on the NAO: the bells only
+decided whether the boundary is in the image at all. The release of 2021
+had the version with bells; this release has only the version without.
+
+With the bells the 40 points can be fitted with straight lines
+(:numref:`bhper-fig-boundary-fit`):
+
+1. Fit one line through all 40 points. Each point counts with the weight
+   :math:`\hat\omega^2`, so a point in an unsure column counts little. The
+   cost is the weighted sum of the squared distances to the line.
+2. For each split point :math:`i` from 2 to 38, fit one line through the
+   points 1 to :math:`i` and another line through the rest, and add the
+   two costs.
+3. Keep the split with the lowest cost if it is lower than the cost of
+   the one line. Otherwise keep the one line.
+
+.. figure:: figures/boundary_fit.png
+   :name: bhper-fig-boundary-fit
+   :alt: Three panels. Left and middle, the same 40 blue dots of different sizes that rise to a peak a little right of the middle and fall again; a few small dots at both ends and four small dots on the right lie well below the others. Left, one nearly flat dark blue line passes through them and misses most dots. Middle, two dark blue lines meet near the peak and follow the large dots; a dotted vertical line marks the split. Right, a curve of cost against the split point i from 2 to 38, on a log scale; it falls from about 160 to its lowest point, a cream dot near 27 at i = 23, and rises again. A dashed horizontal line near 168 is named one line.
+   :width: 100%
+
+   The line fit of the paper on made-up outputs for the toy. Dot size is
+   ω: small dots are unsure (edges, a robot). Right: the cost of every
+   split, lowest at the corner.
+
+In the figure the one line costs 168 and the best split costs 27; the
+split is next to the corner. The small points on the right stand behind a
+robot, and they pull the lines very little. On a robot, the paper says,
+the two lines can be tested on the ground instead: they must meet at
+about 90°. This is the ``notRansac`` fit of the code. It fits the lines
+on the ground without weights, tries every second split, and keeps the
+split whose angle is nearest to 90° if it is within 15°; otherwise it
+fits one line. If the bells are wide in most columns, the boundary is
+probably not in the image at all.
+
+The paper compares twelve versions of the network on 4309 test images
+from places that are not in the training data
+(:numref:`bhper-fig-boundary-results`): 8, 16 or 24 channels in each
+path, colour or grey, with or without bells. The error is in rows of the
+30-row input; the paper gives it as a fraction of the image height, where
+one row is 0.033.
+
+.. figure:: figures/boundary_results.png
+   :name: bhper-fig-boundary-results
+   :alt: Three charts. Left and middle, mean error in input rows against N = 8, 16 and 24. Grey lines lie between 1.1 and 1.8 rows, dark blue colour lines between 0.67 and 1.14 rows. Solid lines with filled dots are the network, dashed lines with open dots are after the line fit, and in the middle chart a dotted line is the fit with equal weights. A cream ring marks colour at N = 16 in the left chart, at 0.71 rows. Right, three bars of time on the NAO: 0.6, 1.6 and 3.2 ms for N = 8, 16 and 24.
+   :width: 100%
+
+   Tables 1 to 3 of the paper. Solid: the network; dashed: after the line
+   fit. Ring: the version in the release. Right: time on the NAO, colour
+   input, one number per column.
+
+Colour halves the error, because green is the main clue. In colour 24
+channels are no better than 16 and take twice the time, which is why the
+release has 16. The line fit lowers the error in all 12 versions. The
+versions with bells are worse in the number itself; they were trained for
+another goal. But a fit weighted with their :math:`\hat\omega` beats a fit
+with equal weights, so the bells do follow the error. The authors call
+this result inconclusive and propose to train without the bells first and
+add them later, with some layers frozen. The version of the release has
+an error of 0.0236 of the image height, 0.7 rows, or about 11 pixels in an
+image with 448 rows. On the NAO it takes 1.6 ms with CompiledNN.
+
+The paper also names two weak spots. The outer few columns bend away from
+the boundary in arcs, where the bells also grow wider. The authors think
+that the zero padding gives these columns less input, and propose a bias
+for each column. And an output sees only 17 columns. As a next step they
+were trying a transformer that takes each column as one element of a
+sequence and reads one result per element, but they had no results yet.
 
 .. _bhper-grid:
 

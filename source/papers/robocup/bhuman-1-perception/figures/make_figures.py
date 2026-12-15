@@ -760,6 +760,334 @@ def fig_boundary_net(sc):
           "; last block ends at v =", round(v_last, 1))
 
 
+# ---- the field boundary paper (Hasselbring and Baude 2021): drawings of its parts on the toy images
+def _in_polygon(shape, poly):
+    from matplotlib.path import Path as MPath
+    H_, W_ = shape
+    u, v = np.meshgrid(np.arange(W_) + 0.5, np.arange(H_) + 0.5)
+    return MPath(poly).contains_points(np.column_stack([u.ravel(), v.ravel()])).reshape(H_, W_)
+
+
+def _green_table(img):
+    """A fixed colour table for green: bright enough in G and clearly more G than R and B."""
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    return (g > 0.30) & (g - r > 0.15) & (g - b > 0.10)
+
+
+def _score_spots(mask, xs):
+    """B-Human 2019 (code release, section 4.1.7.1): go up each column from the bottom, +1 for a field pixel and -1
+    for any other; the candidate spot is the row where this score is largest. Returns the spots and the scores."""
+    spots, scores = [], []
+    for x in xs.astype(int):
+        col = mask[::-1, x]                                  # bottom to top
+        score = np.cumsum(np.where(col, 1, -1))
+        spots.append(mask.shape[0] - 1 - int(np.argmax(score)))
+        scores.append(score[::-1])                           # back to rows from the top
+    return np.array(spots, float), scores
+
+
+SHADOW = [(30, 70), (300, 60), (330, 330), (10, 350)]     # a hard shadow over the left part of scene A
+
+
+def fig_boundary_classic(sc):
+    cam = sc.cam
+    img = sc.img.copy()
+    img[_in_polygon(img.shape[:2], SHADOW)] *= 0.38
+    mask = _green_table(img)
+    spots, scores = _score_spots(mask, sc.bnd[0])
+    k_clear, k_shadow = 32, 8                                # one column in the light, one in the shadow
+    fig, ax = plt.subplots(1, 4, figsize=(13.0, 2.9), gridspec_kw={"width_ratios": [1, 1, 0.62, 1], "wspace": 0.12})
+    show(ax[0], img, cam, "a hard shadow")
+    m = np.zeros(img.shape)
+    m[:] = to_rgb(MID)
+    m[mask] = to_rgb(CLASS_COL[1])
+    show(ax[1], m, cam, "green by a fixed table")
+    a = ax[2]
+    rows = np.arange(cam.H)
+    for k, colour in [(k_clear, NAVY), (k_shadow, CREAM)]:
+        x = sc.bnd[0][k]
+        fx = halo(3.5, INK) if colour == CREAM else None
+        ax[1].plot([x, x], [cam.H - 1, 0], color=colour, lw=2.2, path_effects=fx)
+        a.plot(scores[k], rows, color=colour, lw=2.2, path_effects=fx)
+        a.plot(scores[k].max(), spots[k], "o", color=colour, mec=INK, ms=7, mew=0.8, zorder=5)
+    a.set_ylim(cam.H, 0)
+    a.set_yticks([])
+    a.axvline(0, color=GREY, lw=0.8)
+    a.set_xlabel("score, from the bottom up")
+    a.set_title("score of 2 columns", fontsize=10)
+    for s_ in ("top", "right", "left"):
+        a.spines[s_].set_visible(False)
+    show(ax[3], img, cam, "highest score in each column")
+    ax[3].plot(sc.bnd[0], sc.bnd[1], "--", color=SKY, lw=2.0)
+    ax[3].plot(sc.bnd[0], spots, "o", color=CREAM, mec=INK, ms=4.5, mew=0.7)
+    fig.canvas.draw()                                        # give the score panel the height of the images
+    p0, p2 = ax[0].get_position(), ax[2].get_position()
+    ax[2].set_position([p2.x0, p0.y0, p2.width, p0.height])
+    save(fig, "boundary_classic.png")
+    bad = np.abs(spots - sc.bnd[1]) > 15
+    print("  classic: columns more than 15 px off:", int(bad.sum()), "of 40; clear spot", spots[k_clear],
+          "true", sc.bnd[1][k_clear], "; shadow spot", spots[k_shadow], "true", sc.bnd[1][k_shadow])
+
+
+def _label_lines(sc, picks=((3, 18), (28, 37))):
+    """Two lines through two picked points each, as in the paper's labelling tool."""
+    xs, ys = sc.bnd
+    lines = []
+    for i, j in picks:
+        m = (ys[j] - ys[i]) / (xs[j] - xs[i])
+        lines.append((m, ys[i] - m * xs[i], (xs[i], ys[i]), (xs[j], ys[j])))
+    (m1, b1, *_), (m2, b2, *_) = lines
+    xc = (b2 - b1) / (m1 - m2)
+    return lines, (xc, m1 * xc + b1)
+
+
+def fig_boundary_label(sc):
+    cam = sc.cam
+    lines, (xc, yc) = _label_lines(sc)
+    (m1, b1, *_), (m2, b2, *_) = lines
+    xs = sc.bnd[0]
+    target = np.where(xs < xc, m1 * xs + b1, m2 * xs + b2)
+    fig, ax = plt.subplots(1, 2, figsize=(9.6, 3.4), gridspec_kw={"width_ratios": [1, 0.62]})
+    a = ax[0]
+    show(a, sc.img, cam, "the label: two lines")
+    a.plot([0, xc], [b1, yc], color=SKY, lw=2.2)
+    a.plot([xc, cam.W], [yc, m2 * cam.W + b2], color=SKY, lw=2.2)
+    for _, _, p, q in lines:
+        a.plot(*zip(p, q), "o", color=CREAM, mec=INK, ms=6, mew=0.8, zorder=5)
+    for (x, y), word, ha in [((0, b1), "left", "left"), ((xc, yc), "corner", "center"),
+                             ((cam.W, m2 * cam.W + b2), "right", "right")]:
+        a.plot(x, y, "o", color=NAVY, mec="white", ms=9, mew=1.4, zorder=6, clip_on=False)
+        a.text(x + (8 if ha == "left" else -8 if ha == "right" else 0), y - 22, word, color="white", fontsize=9.5,
+               ha=ha, va="bottom", path_effects=halo(2.5, INK))
+    a = ax[1]
+    a.bar(np.arange(40), target / cam.H, color=MID, width=0.8)
+    a.set_ylim(1, 0)
+    a.set_xlim(-1, 40)
+    a.set_yticks([0, 0.5, 1])
+    a.set_xticks([])
+    a.set_xlabel("40 targets")
+    a.set_ylabel("fraction of the image height")
+    for s in ("top", "right"):
+        a.spines[s].set_visible(False)
+    save(fig, "boundary_label.png")
+    print(f"  label: left {b1:.0f}, corner ({xc:.0f}, {yc:.0f}), right {m2 * cam.W + b2:.0f}")
+
+
+def _box_blur_x(img, k=31):
+    c = np.cumsum(np.pad(img, ((0, 0), (k // 2 + 1, k // 2), (0, 0)), mode="edge"), axis=1)
+    return (c[:, k:] - c[:, :-k]) / k
+
+
+def fig_boundary_data(sc):
+    """Top: the six changes made to each training image, each with its moved label. Bottom: the split."""
+    cam = sc.cam
+    img, (xs, ys) = sc.img, sc.bnd
+    rng = np.random.default_rng(5)
+    H_, W_ = cam.H, cam.W
+    shadow = img.copy()
+    poly = [(380, 40), (560, 90), (520, 300), (330, 260)]
+    shadow[_in_polygon(img.shape[:2], poly)] *= 0.4
+    c0, c1, r0 = 120, 520, 40                               # the crop: columns 120 to 520, rows 40 to 340
+    views = [("flip", img[:, ::-1], (W_ - xs)[::-1], ys[::-1], (0, W_, H_, 0)),
+             ("crop", img[r0:r0 + 300, c0:c1], xs, ys, (c0, c1, r0 + 300, r0)),
+             ("noise", np.clip(img + 0.09 * rng.standard_normal(img.shape), 0, 1), xs, ys, (0, W_, H_, 0)),
+             ("brighter", np.clip(img + 0.22, 0, 1), xs, ys, (0, W_, H_, 0)),
+             ("motion blur", _box_blur_x(img), xs, ys, (0, W_, H_, 0)),
+             ("hard shadow", shadow, xs, ys, (0, W_, H_, 0))]
+    fig = plt.figure(figsize=(12.5, 3.2))
+    gs = fig.add_gridspec(2, 6, height_ratios=[1, 0.36], hspace=0.3, wspace=0.08)
+    for k, (word, im, lx, ly, ext) in enumerate(views):
+        a = fig.add_subplot(gs[0, k])
+        a.imshow(im, extent=ext)
+        a.plot(lx, ly, color=SKY, lw=2.0)
+        a.set_xlim(ext[0], ext[1])
+        a.set_ylim(ext[2], ext[3])
+        bare(a)
+        a.set_title(word, fontsize=10)
+    a = fig.add_subplot(gs[1, :])
+    parts = [(28641, MID, "28 641 real", "training"), (4219, SKY, "4 219 rendered", None),
+             (3449, NAVY, "3 449", "validation"), (4309, CREAM, "4 309", "test")]
+    x = 0
+    for n, colour, below, above in parts:
+        a.add_patch(Rectangle((x, 0), n, 1, fc=colour, ec="white" if colour != CREAM else INK, lw=1.0))
+        a.text(x + n / 2, -0.25, below, ha="center", va="top", fontsize=9, color=INK)
+        if above:
+            span = n + (4219 if above == "training" else 0)
+            a.text(x + span / 2, 1.25, above, ha="center", va="bottom", fontsize=9.5, color=INK)
+        x += n
+    a.text(28641 + 4219 + 3449 / 2, -1.1, "a new place", ha="center", va="top", fontsize=8.5, color=GREY)
+    a.text(x - 4309 / 2, -1.1, "more new places", ha="center", va="top", fontsize=8.5, color=GREY)
+    a.set_xlim(-200, x + 200)
+    a.set_ylim(-1.8, 2.0)
+    bare(a)
+    save(fig, "boundary_data.png")
+
+
+def _paint_robot(img, x0, top, w):
+    """A plain dark figure standing in front of the boundary: body and head, no detail."""
+    H_, W_ = img.shape[:2]
+    u, v = np.meshgrid(np.arange(W_) + 0.5, np.arange(H_) + 0.5)
+    body = (u > x0) & (u < x0 + w) & (v > top + 0.55 * w) & (v < top + 2.6 * w)
+    head = (u - (x0 + w / 2)) ** 2 + (v - (top + 0.3 * w)) ** 2 < (0.28 * w) ** 2
+    out = img.copy()
+    out[body | head] = (0.16, 0.17, 0.20)
+    out[body & (v < top + 1.3 * w)] = (0.80, 0.82, 0.86)   # a light jersey
+    return out
+
+
+def fig_boundary_uncert(sc):
+    cam = sc.cam
+    img = _paint_robot(sc.img, 215, 40, 80)
+    fig, ax = plt.subplots(1, 2, figsize=(11.0, 3.6), gridspec_kw={"width_ratios": [1, 0.85]})
+    a = ax[0]
+    show(a, img, cam, "one bell for each column")
+    rows = np.arange(cam.H)
+    for k, mu_off, sigma in [(4, 0, 7), (15, 30, 55), (30, 0, 7)]:
+        x, mu = sc.bnd[0][k], sc.bnd[1][k] + mu_off
+        bell = np.exp(-0.5 * ((rows - mu) / sigma) ** 2)
+        keep = bell > 0.01
+        a.fill_betweenx(rows[keep], x, x + 70 * bell[keep], color=SKY, alpha=0.85, lw=0)
+        a.plot(x + 70 * bell[keep], rows[keep], color=NAVY, lw=1.2)
+        a.plot([x, x], [rows[keep][0], rows[keep][-1]], color=NAVY, lw=1.0)
+        a.plot(x, mu, "o", color=CREAM, mec=INK, ms=6, mew=0.8, zorder=5)
+    a = ax[1]
+    w = np.geomspace(1, 120, 400)
+    for e, colour in [(0.05, NAVY), (0.2, MID)]:
+        loss = -np.log(w) + 0.5 * e ** 2 * w ** 2
+        a.plot(w, loss, color=colour, lw=2.0)
+        a.plot(1 / e, -np.log(1 / e) + 0.5, "o", color=CREAM, mec=INK, ms=7, mew=0.8, zorder=5)
+        tx, ty, ha = (1 / e, -np.log(1 / e) + 0.5 - 0.35, "center") if e < 0.1 else (10.5, -1.3, "left")
+        a.text(tx, ty, f"error {e}\nbest ω = {1 / e:.0f}", color=colour, fontsize=9, ha=ha,
+               va="top" if e < 0.1 else "center")
+    a.set_xscale("log")
+    a.set_xticks([1, 5, 10, 20, 50, 100])
+    a.set_xticklabels(["1", "5", "10", "20", "50", "100"])
+    a.set_ylim(-4.2, 1.5)
+    a.set_xlabel("ω, how sure")
+    a.set_ylabel("loss")
+    a.set_title("loss of one column", fontsize=10)
+    for s in ("top", "right"):
+        a.spines[s].set_visible(False)
+    save(fig, "boundary_uncert.png")
+
+
+def _fit_line(x, mu, om):
+    """FitLine of the paper: weighted least squares with weights omega squared. Returns (m, b, cost)."""
+    w = om ** 2
+    A = np.column_stack([x, np.ones_like(x)]) * np.sqrt(w)[:, None]
+    m, b = np.linalg.lstsq(A, mu * np.sqrt(w), rcond=None)[0]
+    return m, b, float(np.sum(w * (m * x + b - mu) ** 2))
+
+
+def fig_boundary_fit(sc):
+    """Algorithm 1 of the paper, run on made-up network outputs: the true boundary of scene B with small errors,
+    arcs at both edges and a robot in front of four columns, where the network is unsure."""
+    rng = np.random.default_rng(3)
+    x, truth = sc.bnd
+    N = len(x)
+    sig = np.full(N, 5.0)
+    off = rng.normal(0, 4, N)
+    edge = np.array([16, 8, 3])
+    off[:3] += edge
+    off[-3:] += edge[::-1]
+    sig[:3], sig[-3:] = [18, 11, 7], [7, 11, 18]
+    off[30:34] += [28, 36, 34, 25]
+    sig[30:34] = 40
+    mu, om = truth + off, 1 / sig
+    m0, b0, c0 = _fit_line(x, mu, om)
+    costs = []
+    for i in range(2, N - 1):                                # the paper's i = 2 .. N - 2, X_1..i and X_i+1..N
+        costs.append((i, _fit_line(x[:i], mu[:i], om[:i]), _fit_line(x[i:], mu[i:], om[i:])))
+    tot = np.array([ca[2] + cb[2] for _, ca, cb in costs])
+    ib = int(np.argmin(tot))
+    i_best, la, lb = costs[ib]
+
+    fig, ax = plt.subplots(1, 3, figsize=(12.5, 3.3), gridspec_kw={"width_ratios": [1, 1, 0.8], "wspace": 0.3})
+    for a, title in zip(ax[:2], ["one line", "two lines, best split"]):
+        a.scatter(x, mu, s=900 * om ** 2 + 6, color=MID, edgecolor=NAVY, lw=0.6, zorder=3)
+        a.set_xlim(0, sc.cam.W)
+        a.set_ylim(260, 80)
+        a.set_xticks([])
+        a.set_yticks([])
+        a.set_title(title, fontsize=10)
+        for s in a.spines.values():
+            s.set_color(GREY)
+    xx = np.array([0, sc.cam.W])
+    ax[0].plot(xx, m0 * xx + b0, color=NAVY, lw=2.0)
+    xs_a, xs_b = np.array([0, x[i_best]]), np.array([x[i_best - 1], sc.cam.W])
+    ax[1].plot(xs_a, la[0] * xs_a + la[1], color=NAVY, lw=2.0)
+    ax[1].plot(xs_b, lb[0] * xs_b + lb[1], color=NAVY, lw=2.0)
+    ax[1].axvline((x[i_best - 1] + x[i_best]) / 2, color=GREY, lw=1.0, ls=":")
+    a = ax[2]
+    ii = np.array([c[0] for c in costs])
+    a.plot(ii, tot, color=MID, lw=2.0)
+    a.axhline(c0, color=NAVY, lw=1.4, ls="--")
+    a.text(N / 2, c0 / 1.12, "one line", color=NAVY, fontsize=9, ha="center", va="top")
+    a.plot(i_best, tot[ib], "o", color=CREAM, mec=INK, ms=7, mew=0.8, zorder=5)
+    a.set_yscale("log")
+    a.set_yticks([30, 50, 100, 150])
+    a.set_yticklabels(["30", "50", "100", "150"])
+    a.minorticks_off()
+    a.set_xlabel("split after point i")
+    a.set_ylabel("cost")
+    a.set_title("cost of each split", fontsize=10)
+    for s in ("top", "right"):
+        a.spines[s].set_visible(False)
+    save(fig, "boundary_fit.png")
+    print(f"  fit: one line cost {c0:.1f}, best split i = {i_best} cost {tot[ib]:.1f}; true corner at column",
+          int(np.argmin(truth)))
+
+
+def fig_boundary_results():
+    """Tables 1 to 3 of the paper as pictures. Errors are fractions of the image height; shown in input rows."""
+    Ns = np.array([8, 16, 24])
+    rows = 30
+    t1 = {"grey": [0.05708, 0.05412, 0.03998], "colour": [0.03108, 0.02357, 0.02355],
+          "grey u": [0.06061, 0.05110, 0.04734], "colour u": [0.03800, 0.03168, 0.02781]}
+    t2 = {"grey": [0.05271, 0.05060, 0.03718], "colour": [0.02907, 0.02226, 0.02226],
+          "grey u": [0.05293, 0.04431, 0.04123], "colour u": [0.03374, 0.02727, 0.02436],
+          "colour u unweighted": [0.03665, 0.03037, 0.02668]}
+    t3 = [0.573, 1.557, 3.223]                               # colour, without uncertainty
+    fig, ax = plt.subplots(1, 3, figsize=(12.5, 3.4), gridspec_kw={"width_ratios": [1, 1, 0.7]})
+    for a, suffix, title in [(ax[0], "", "one number per column"), (ax[1], " u", "with uncertainty")]:
+        for key, colour in [("colour", NAVY), ("grey", GREY)]:
+            k = key + suffix
+            a.plot(Ns, np.array(t1[k]) * rows, "-o", color=colour, lw=1.8, ms=6)
+            a.plot(Ns, np.array(t2[k]) * rows, "--o", color=colour, lw=1.4, ms=6, mfc="white")
+            a.text(24.8, t1[k][-1] * rows, key if key == "grey" else "colour", color=colour, fontsize=9,
+                   va="center")
+        if suffix:
+            a.plot(Ns, np.array(t2["colour u unweighted"]) * rows, ":o", color=MID, lw=1.6, ms=5, mfc="white",
+                   label="line fit, equal weights")
+            a.legend(frameon=False, fontsize=8.5, loc="lower left")
+        else:
+            a.plot(16, t1["colour"][1] * rows, "o", ms=15, mfc="none", mec=CREAM, mew=3, zorder=0)
+            a.plot(16, t1["colour"][1] * rows, "o", ms=17, mfc="none", mec=INK, mew=0.6, zorder=0)
+        a.set_xticks(Ns)
+        a.set_xlim(6, 28.5)
+        a.set_ylim(0, 1.95)
+        a.set_xlabel("N, channels of each path")
+        a.set_title(title, fontsize=10)
+        for s in ("top", "right"):
+            a.spines[s].set_visible(False)
+    ax[0].set_ylabel("mean error, input rows")
+    ax[0].plot([], [], "-o", color=INK, label="network")
+    ax[0].plot([], [], "--o", color=INK, mfc="white", label="line fit")
+    ax[0].legend(frameon=False, fontsize=8.5, loc="lower left")
+    a = ax[2]
+    a.bar([0, 1, 2], t3, color=[SKY, MID, SKY], width=0.6, edgecolor=NAVY, lw=0.8)
+    for k, t in enumerate(t3):
+        a.text(k, t + 0.08, f"{t:.1f}", ha="center", va="bottom", fontsize=9, color=INK)
+    a.set_xticks([0, 1, 2])
+    a.set_xticklabels(["N = 8", "16", "24"])
+    a.set_ylabel("ms on the NAO")
+    a.set_title("time", fontsize=10)
+    a.set_ylim(0, 3.8)
+    for s in ("top", "right"):
+        a.spines[s].set_visible(False)
+    save(fig, "boundary_results.png")
+
+
 # ---------------------------------------------------------------- 5. scan grid
 def fig_grid_density():
     """How far apart may two scan lines be on the ground? Top views of a 50 mm field line."""
@@ -2762,6 +3090,12 @@ if __name__ == "__main__":
     fig_boundary(A)
     fig_boundary_real()
     fig_boundary_net(A)
+    fig_boundary_classic(A)
+    fig_boundary_label(B)
+    fig_boundary_data(A)
+    fig_boundary_uncert(A)
+    fig_boundary_fit(B)
+    fig_boundary_results()
     fig_grid_density()
     fig_full_rows(A)
     fig_two_directions()
